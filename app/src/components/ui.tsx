@@ -1,0 +1,112 @@
+import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import type { Address } from "viem";
+import { useAccount } from "wagmi";
+import { demoRoleOf } from "../lib/demoConnector";
+import { formatAmount, formatDate, formatDuration, sameAddress, shortAddress } from "../lib/format";
+import type { Tone } from "../lib/stage";
+
+export function Button({
+  variant = "primary",
+  busy,
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost" | "danger"; busy?: boolean }) {
+  return (
+    <button className={`btn btn-${variant}`} disabled={busy || rest.disabled} {...rest}>
+      {busy ? <span className="spinner" aria-hidden /> : null}
+      {children}
+    </button>
+  );
+}
+
+export function Pill({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return <span className={`pill pill-${tone}`}>{children}</span>;
+}
+
+export function AddressTag({
+  address,
+  role,
+  link = true,
+  note = true,
+}: {
+  address?: Address;
+  role?: string;
+  link?: boolean;
+  /** Show the "landlord / tenant" demo-account hint. Off where the role is already labelled. */
+  note?: boolean;
+}) {
+  const { address: me } = useAccount();
+  const [copied, setCopied] = useState(false);
+  if (!address) return <span className="muted">—</span>;
+  const demo = demoRoleOf(address);
+  const isMe = sameAddress(address, me);
+  return (
+    <span className="addr">
+      {role ? <span className="addr-role">{role}</span> : null}
+      {link ? (
+        <a className="mono" href={`#/passport/${address}`} title={`${address} — view rental passport`}>
+          {shortAddress(address)}
+        </a>
+      ) : (
+        <span className="mono" title={address}>
+          {shortAddress(address)}
+        </span>
+      )}
+      {demo && !role && note ? <span className="addr-note">{demo.toLowerCase()}</span> : null}
+      {isMe ? <span className="addr-me">you</span> : null}
+      <button
+        className="addr-copy"
+        title="Copy address"
+        aria-label="Copy address"
+        onClick={() => {
+          navigator.clipboard.writeText(address);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1200);
+        }}
+      >
+        {copied ? "copied" : "copy"}
+      </button>
+    </span>
+  );
+}
+
+export function Amount({ value, decimals, symbol, strong }: { value?: bigint; decimals: number; symbol: string; strong?: boolean }) {
+  return (
+    <span className={`amount${strong ? " amount-strong" : ""}`}>
+      {formatAmount(value, decimals)}
+      <span className="amount-symbol"> {symbol}</span>
+    </span>
+  );
+}
+
+export function Deadline({ at, now, label }: { at: bigint; now: bigint; label: string }) {
+  const passed = now >= at;
+  return (
+    <div className={`deadline${passed ? " deadline-passed" : ""}`}>
+      <span className="deadline-label">{label}</span>
+      <span className="deadline-value">
+        {formatDate(at, true)}
+        <span className="deadline-rel">{passed ? "passed" : `in ${formatDuration(now, at)}`}</span>
+      </span>
+    </div>
+  );
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="field">
+      <span className="field-label">{label}</span>
+      {children}
+      {hint ? <span className="field-hint">{hint}</span> : null}
+    </label>
+  );
+}
+
+export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="empty">
+      <p className="empty-title">{title}</p>
+      {children}
+    </div>
+  );
+}
