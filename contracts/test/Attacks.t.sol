@@ -2,14 +2,14 @@
 pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
-import {KeybackEscrow} from "../contracts/KeybackEscrow.sol";
+import {HandbackEscrow} from "../contracts/HandbackEscrow.sol";
 import {RentalRecord} from "../contracts/RentalRecord.sol";
 import {IRentalRecord} from "../contracts/interfaces/IRentalRecord.sol";
 import {HookToken, FeeOnTransferToken, ReentrantTenant, IEscrowLike} from "../contracts/mocks/AttackMocks.sol";
 
 /// @notice Attack scenarios mapped to the OWASP Smart Contract Top 10 (2026).
 contract AttacksTest is Test {
-    KeybackEscrow escrow;
+    HandbackEscrow escrow;
     RentalRecord records;
     HookToken hook;
     FeeOnTransferToken feeToken;
@@ -29,16 +29,16 @@ contract AttacksTest is Test {
         tokens[0] = address(hook);
         tokens[1] = address(feeToken);
         // Worst case: the owner mistakenly allow-lists two badly behaved tokens.
-        escrow = new KeybackEscrow(IRentalRecord(address(records)), owner, tokens);
+        escrow = new HandbackEscrow(IRentalRecord(address(records)), owner, tokens);
         records.bindEscrow(address(escrow));
     }
 
     function _offer(address tenant, address token, uint128 deposit, uint256 nonce)
         internal
         view
-        returns (KeybackEscrow.LeaseOffer memory o, bytes memory sig)
+        returns (HandbackEscrow.LeaseOffer memory o, bytes memory sig)
     {
-        o = KeybackEscrow.LeaseOffer({
+        o = HandbackEscrow.LeaseOffer({
             landlord: landlord,
             tenant: tenant,
             arbiter: arbiter,
@@ -61,13 +61,13 @@ contract AttacksTest is Test {
         // A second, honest lease so the escrow holds other people's money too.
         address victim = makeAddr("victim");
         hook.mint(victim, 1_000e18);
-        (KeybackEscrow.LeaseOffer memory vo, bytes memory vsig) = _offer(victim, address(hook), 1_000e18, 1);
+        (HandbackEscrow.LeaseOffer memory vo, bytes memory vsig) = _offer(victim, address(hook), 1_000e18, 1);
         vm.startPrank(victim);
         hook.approve(address(escrow), type(uint256).max);
         escrow.createLease(vo, vsig);
         vm.stopPrank();
 
-        (KeybackEscrow.LeaseOffer memory o, bytes memory sig) = _offer(address(attacker), address(hook), 100e18, 2);
+        (HandbackEscrow.LeaseOffer memory o, bytes memory sig) = _offer(address(attacker), address(hook), 100e18, 2);
         attacker.call(address(hook), abi.encodeCall(hook.approve, (address(escrow), type(uint256).max)));
         attacker.call(address(escrow), abi.encodeCall(escrow.createLease, (o, sig)));
 
@@ -88,10 +88,10 @@ contract AttacksTest is Test {
     function test_FeeOnTransferTokenRejected() public {
         address tenant = makeAddr("tenant");
         feeToken.mint(tenant, 1_000e18);
-        (KeybackEscrow.LeaseOffer memory o, bytes memory sig) = _offer(tenant, address(feeToken), 500e18, 3);
+        (HandbackEscrow.LeaseOffer memory o, bytes memory sig) = _offer(tenant, address(feeToken), 500e18, 3);
         vm.startPrank(tenant);
         feeToken.approve(address(escrow), type(uint256).max);
-        vm.expectRevert(KeybackEscrow.UnsupportedToken.selector);
+        vm.expectRevert(HandbackEscrow.UnsupportedToken.selector);
         escrow.createLease(o, sig);
         vm.stopPrank();
     }
@@ -100,17 +100,17 @@ contract AttacksTest is Test {
     function test_SignatureNotValidOnAnotherDeployment() public {
         address tenant = makeAddr("tenant");
         hook.mint(tenant, 1_000e18);
-        (KeybackEscrow.LeaseOffer memory o, bytes memory sig) = _offer(tenant, address(hook), 500e18, 4);
+        (HandbackEscrow.LeaseOffer memory o, bytes memory sig) = _offer(tenant, address(hook), 500e18, 4);
 
         address[] memory tokens = new address[](1);
         tokens[0] = address(hook);
         RentalRecord records2 = new RentalRecord();
-        KeybackEscrow escrow2 = new KeybackEscrow(IRentalRecord(address(records2)), owner, tokens);
+        HandbackEscrow escrow2 = new HandbackEscrow(IRentalRecord(address(records2)), owner, tokens);
         records2.bindEscrow(address(escrow2));
 
         vm.startPrank(tenant);
         hook.approve(address(escrow2), type(uint256).max);
-        vm.expectRevert(KeybackEscrow.InvalidSignature.selector);
+        vm.expectRevert(HandbackEscrow.InvalidSignature.selector);
         escrow2.createLease(o, sig);
         vm.stopPrank();
     }
@@ -119,7 +119,7 @@ contract AttacksTest is Test {
     function test_OwnerCannotTakeDeposits() public {
         address tenant = makeAddr("tenant");
         hook.mint(tenant, 1_000e18);
-        (KeybackEscrow.LeaseOffer memory o, bytes memory sig) = _offer(tenant, address(hook), 500e18, 5);
+        (HandbackEscrow.LeaseOffer memory o, bytes memory sig) = _offer(tenant, address(hook), 500e18, 5);
         vm.startPrank(tenant);
         hook.approve(address(escrow), type(uint256).max);
         escrow.createLease(o, sig);
@@ -128,7 +128,7 @@ contract AttacksTest is Test {
         vm.startPrank(owner);
         escrow.pause();
         escrow.setTokenAllowed(address(hook), false);
-        vm.expectRevert(KeybackEscrow.NothingToWithdraw.selector);
+        vm.expectRevert(HandbackEscrow.NothingToWithdraw.selector);
         escrow.withdraw(address(hook));
         vm.stopPrank();
         assertEq(hook.balanceOf(address(escrow)), 500e18);

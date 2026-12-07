@@ -1,12 +1,12 @@
 import { parseUnits } from "viem";
 import { escrowAbi, tokenAbi } from "../lib/contracts";
-import { useKeyback, useToken, useWithdrawable } from "../lib/hooks";
+import { useHandback, useToken, useWithdrawable } from "../lib/hooks";
 import { useTx } from "../lib/tx";
 import { Amount, Button } from "./ui";
 
 /** Balance, test faucet and the pull-payment withdraw button. */
 export function WalletStrip() {
-  const { address, deployment, chainId } = useKeyback();
+  const { address, deployment, chainId } = useHandback();
   const token = useToken();
   const owed = useWithdrawable(address);
   const { send, pending } = useTx();

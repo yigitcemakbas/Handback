@@ -25,7 +25,7 @@ const d = deployments[String(chainId)];
 if (!d) throw new Error(`No deployment for chain ${chainId}; run deploy.ts first`);
 
 const token = await ethers.getContractAt("TestStablecoin", d.token);
-const escrow = await ethers.getContractAt("KeybackEscrow", d.escrow);
+const escrow = await ethers.getContractAt("HandbackEscrow", d.escrow);
 const usd = (n: number) => ethers.parseUnits(String(n), 6);
 const DAY = 86_400n;
 
@@ -47,7 +47,7 @@ const types = {
     { name: "offerExpiry", type: "uint64" },
   ],
 };
-const domain = { name: "Keyback", version: "1", chainId, verifyingContract: d.escrow };
+const domain = { name: "Handback", version: "1", chainId, verifyingContract: d.escrow };
 
 async function openLease(signer: typeof landlord, deposit: number, label: string) {
   const now = BigInt(await time.latest());

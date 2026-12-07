@@ -6,7 +6,7 @@ import { escrowAbi, escrowDomain, LEASE_OFFER_TYPES } from "../lib/contracts";
 import { DEMO_ACCOUNTS, DEMO_CHAIN_ID } from "../lib/demoConnector";
 import type { HashedFile } from "../lib/files";
 import { asAddress, formatAmount, formatDate, sameAddress } from "../lib/format";
-import { useArbiterStats, useChainNow, useKeyback, useToken } from "../lib/hooks";
+import { useArbiterStats, useChainNow, useHandback, useToken } from "../lib/hooks";
 import { computeAgreementHash, offerLink, randomNonce, type OfferPackage } from "../lib/offer";
 import { explainError, useToast, useTx } from "../lib/tx";
 import { FileDrop } from "../components/FileDrop";
@@ -19,7 +19,7 @@ function toDateInput(seconds: bigint) {
 }
 
 export function NewOffer() {
-  const { address, chainId, deployment } = useKeyback();
+  const { address, chainId, deployment } = useHandback();
   const config = useConfig();
   const token = useToken();
   const now = useChainNow();

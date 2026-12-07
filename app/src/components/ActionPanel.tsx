@@ -3,7 +3,7 @@ import { parseUnits } from "viem";
 import { useReadContract } from "wagmi";
 import { escrowAbi, Status } from "../lib/contracts";
 import { formatAmount, sameAddress } from "../lib/format";
-import { useArbiterStats, useKeyback, type LeaseData } from "../lib/hooks";
+import { useArbiterStats, useHandback, type LeaseData } from "../lib/hooks";
 import type { Stage } from "../lib/stage";
 import { useTx } from "../lib/tx";
 import { Amount, Button } from "./ui";
@@ -91,7 +91,7 @@ function AmountPicker({
 
 /** Shows exactly the actions the connected account can take right now — and nothing else. */
 export function ActionPanel({ leaseId, lease, stage, now, decimals, symbol }: Props) {
-  const { address, deployment } = useKeyback();
+  const { address, deployment } = useHandback();
   const { send, pending } = useTx();
   const isLandlord = sameAddress(address, lease.landlord);
   const isTenant = sameAddress(address, lease.tenant);

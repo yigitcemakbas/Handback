@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAccount, useConnect } from "wagmi";
 import { DEMO_ACCOUNTS, DEMO_CHAIN_ID, demoEnabled, rpc } from "../lib/demoConnector";
-import { useChainNow, useKeyback } from "../lib/hooks";
+import { useChainNow, useHandback } from "../lib/hooks";
 import { formatDate } from "../lib/format";
 import { useToast } from "../lib/tx";
 
@@ -18,7 +18,7 @@ const jumps = [
  * the demo landlord / tenant / arbiter. Lets a 14-day deadline be demonstrated in a second.
  */
 export function PresenterBar() {
-  const { chainId } = useKeyback();
+  const { chainId } = useHandback();
   const now = useChainNow();
   const { address } = useAccount();
   const { connectors, connect } = useConnect();

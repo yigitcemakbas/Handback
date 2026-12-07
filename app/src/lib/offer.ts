@@ -1,6 +1,6 @@
 import { concat, keccak256, toBytes, type Address, type Hex } from "viem";
 
-/** The struct the landlord signs (mirrors KeybackEscrow.LeaseOffer). */
+/** The struct the landlord signs (mirrors HandbackEscrow.LeaseOffer). */
 export interface LeaseOffer {
   landlord: Address;
   tenant: Address;
@@ -52,7 +52,7 @@ export function decodeOffer(encoded: string): OfferPackage {
   const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
   const json = new TextDecoder().decode(bytes);
   const pkg = JSON.parse(json, (_k, v) => (typeof v === "string" && /^\d+n$/.test(v) ? BigInt(v.slice(0, -1)) : v));
-  if (pkg?.v !== 1 || !pkg.offer || !pkg.signature) throw new Error("Not a Keyback offer link");
+  if (pkg?.v !== 1 || !pkg.offer || !pkg.signature) throw new Error("Not a Handback offer link");
   return pkg as OfferPackage;
 }
 

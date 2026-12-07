@@ -1,5 +1,5 @@
 import { useRoute } from "./lib/router";
-import { useKeyback } from "./lib/hooks";
+import { useHandback } from "./lib/hooks";
 import { ChainNotice, WalletButton } from "./components/WalletButton";
 import { PresenterBar } from "./components/PresenterBar";
 import { Home } from "./pages/Home";
@@ -32,7 +32,7 @@ function Page({ route }: { route: string[] }) {
 
 export function App() {
   const route = useRoute();
-  const { isConnected } = useKeyback();
+  const { isConnected } = useHandback();
   const nav = [
     { href: "#/", label: "Leases", active: route.length === 0 || route[0] === "lease" },
     { href: "#/new", label: "New offer", active: route[0] === "new" },
@@ -49,7 +49,7 @@ export function App() {
               <circle cx="8" cy="12" r="5" fill="none" stroke="currentColor" strokeWidth="2" />
               <path d="M13 12h9M18 12v4M21 12v3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
             </svg>
-            Keyback
+            Handback
           </a>
           <nav className="nav">
             {nav
@@ -68,7 +68,7 @@ export function App() {
         <Page route={route} />
       </main>
       <footer className="footer">
-        <span>Keyback: trust-minimised rental deposits. Testnet software, unaudited.</span>
+        <span>Handback: trust-minimised rental deposits. Testnet software, unaudited.</span>
       </footer>
       <PresenterBar />
     </>

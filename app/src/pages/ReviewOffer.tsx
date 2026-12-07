@@ -5,20 +5,20 @@ import { parseEventLogs, parseSignature, recoverTypedDataAddress } from "viem";
 import { useQuery } from "@tanstack/react-query";
 import { escrowAbi, escrowDomain, LEASE_OFFER_TYPES, tokenAbi } from "../lib/contracts";
 import { formatAmount, formatDate, formatDuration, sameAddress } from "../lib/format";
-import { useArbiterStats, useChainNow, useKeyback, useToken } from "../lib/hooks";
+import { useArbiterStats, useChainNow, useHandback, useToken } from "../lib/hooks";
 import { computeAgreementHash, decodeOffer, type OfferPackage } from "../lib/offer";
 import { usePassport } from "../lib/passport";
 import { navigate } from "../lib/router";
 import { explainError, useToast, useTx } from "../lib/tx";
 import { FileDrop } from "../components/FileDrop";
-import { AddressTag, Amount, Button, Empty } from "../components/ui";
+import { AddressTag, Amount, Button, Empty, Mark } from "../components/ui";
 import { WalletButton } from "../components/WalletButton";
 
 function Check({ ok, children }: { ok: boolean | undefined; children: React.ReactNode }) {
   return (
     <li className={`check ${ok === undefined ? "check-pending" : ok ? "check-ok" : "check-bad"}`}>
       <span className="check-mark" aria-hidden>
-        {ok === undefined ? "·" : ok ? "✓" : "✗"}
+        <Mark ok={ok} />
       </span>
       <span>{children}</span>
     </li>
@@ -28,7 +28,7 @@ function Check({ ok, children }: { ok: boolean | undefined; children: React.Reac
 function TrackRecord({ address }: { address: `0x${string}` }) {
   const p = usePassport(address);
   if (p.isLoading) return <span className="muted">Loading track record…</span>;
-  if (!p.asLandlord) return <span className="muted">No previous Keyback leases as a landlord.</span>;
+  if (!p.asLandlord) return <span className="muted">No previous Handback leases as a landlord.</span>;
   return (
     <span>
       {p.asLandlord.count} previous lease{p.asLandlord.count === 1 ? "" : "s"}, {p.asLandlord.fullRefunds} returned in full, tenants got back{" "}
@@ -57,7 +57,7 @@ export function ReviewOffer({ encoded }: { encoded: string }) {
 }
 
 function Review({ pkg }: { pkg: OfferPackage }) {
-  const { address, chainId, deployment } = useKeyback();
+  const { address, chainId, deployment } = useHandback();
   const config = useConfig();
   const token = useToken();
   const now = useChainNow();

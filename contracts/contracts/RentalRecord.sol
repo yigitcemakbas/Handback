@@ -16,7 +16,7 @@ interface IERC5192 {
 }
 
 /// @title RentalRecord — a portable, verifiable rental history
-/// @notice When a Keyback lease closes, both the tenant and the landlord receive a
+/// @notice When a Handback lease closes, both the tenant and the landlord receive a
 ///         non-transferable (soulbound, ERC-5192) ERC-721 token describing how the
 ///         deposit was settled. A tenant with no credit history can point a future
 ///         landlord at their address; a landlord's records show how they treat deposits.
@@ -40,7 +40,7 @@ contract RentalRecord is ERC721, IERC5192, IRentalRecord {
 
     event EscrowBound(address indexed escrow);
 
-    constructor() ERC721("Keyback Rental Record", "KRR") {
+    constructor() ERC721("Handback Rental Record", "HRR") {
         _deployer = msg.sender;
     }
 
@@ -130,7 +130,7 @@ contract RentalRecord is ERC721, IERC5192, IRentalRecord {
         bytes memory json = abi.encodePacked(
             '{"name":"Rental Record #',
             tokenId.toString(),
-            '","description":"Soulbound record of how the deposit for Keyback lease #',
+            '","description":"Soulbound record of how the deposit for Handback lease #',
             uint256(r.leaseId).toString(),
             ' was settled.","image":"data:image/svg+xml;base64,',
             Base64.encode(bytes(svg)),
@@ -174,11 +174,11 @@ contract RentalRecord is ERC721, IERC5192, IRentalRecord {
     {
         string memory accent = bps == 10_000 ? "#1f7a4d" : bps >= 5_000 ? "#b7791f" : "#b0413e";
         bytes memory head = abi.encodePacked(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" font-family="Georgia,serif">',
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" font-family="Inter,sans-serif">',
             '<rect width="400" height="400" fill="#f6f1e7"/>',
             '<rect x="16" y="16" width="368" height="368" fill="none" stroke="#1d2a33" stroke-width="2"/>',
             '<rect x="24" y="24" width="352" height="352" fill="none" stroke="#1d2a33" stroke-width="0.5"/>',
-            '<text x="40" y="64" font-size="13" letter-spacing="3" fill="#1d2a33">KEYBACK  RENTAL  RECORD</text>',
+            '<text x="40" y="64" font-size="13" letter-spacing="3" fill="#1d2a33">HANDBACK  RENTAL  RECORD</text>',
             '<text x="360" y="64" font-size="13" text-anchor="end" fill="#1d2a33">No. ',
             tokenId.toString(),
             "</text>",

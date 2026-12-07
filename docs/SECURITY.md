@@ -1,6 +1,6 @@
 # Security notes
 
-Scope: `KeybackEscrow.sol`, `RentalRecord.sol`. `TestStablecoin.sol` is test-only (it has a public faucet) and must never be deployed to mainnet.
+Scope: `HandbackEscrow.sol`, `RentalRecord.sol`. `TestStablecoin.sol` is test-only (it has a public faucet) and must never be deployed to mainnet.
 
 ## Assets and trust assumptions
 
@@ -21,13 +21,13 @@ token.balanceOf(escrow) == Σ withdrawable[account]   once all leases are closed
 
 ## OWASP Smart Contract Top 10 (2026)
 
-| # | Risk | Mitigation in Keyback | Test |
+| # | Risk | Mitigation in Handback | Test |
 | --- | --- | --- | --- |
-| SC01 | Access control | Role checks on every state-changing function (`onlyLandlord`, `onlyTenant`, arbiter check). Owner powers are minimal and enumerated above; `Ownable2Step` prevents ownership being sent to a wrong address. `RentalRecord.mint` is callable only by the bound escrow; binding is one-time and deployer-only. | `test_RevertWhen_NonOwnerAdmin`, `test_OwnerCannotTakeDeposits`, `test_RevertWhen_NonArbiterResolves`, `test_Records_OnlyEscrowCanMint` |
-| SC02 | Business logic | An explicit state machine (`Active → Claimed → Disputed → Closed`) with an `onlyStatus` guard. Every state has a deadline and a default outcome, so funds can't be stuck. Accounting invariant asserted on close. | Fuzz test plus the per-path tests in `KeybackEscrow.t.sol` |
+| SC01 | Access control | Role checks on every state-changing function (`onlyLandlord`, `onlyTenant`, `onlyArbiter`), run before status checks so the error names the real problem. Owner powers are minimal and enumerated above; `Ownable2Step` prevents ownership being sent to a wrong address. `RentalRecord.mint` is callable only by the bound escrow; binding is one-time and deployer-only. | `test_RevertWhen_NonOwnerAdmin`, `test_OwnerCannotTakeDeposits`, `test_RevertWhen_NonArbiterResolves`, `test_Records_OnlyEscrowCanMint` |
+| SC02 | Business logic | An explicit state machine (`Active → Claimed → Disputed → Closed`) with an `onlyStatus` guard. Every state has a deadline and a default outcome, so funds can't be stuck. Accounting invariant asserted on close. | Fuzz test plus the per-path tests in `HandbackEscrow.t.sol` |
 | SC03 | Price oracle manipulation | **Not applicable by design:** no oracles, no prices. Amounts are fixed in the deposit token. | — |
 | SC04 | Flash-loan attacks | **Not applicable by design:** no decision depends on a balance, price or vote that could be borrowed within one transaction. | — |
-| SC05 | Input validation | Offer validated in full: distinct non-zero parties, allow-listed token, non-zero deposit, end date in the future and within 5 years, expiry, nonce. Amounts bounded by `deposit` / `claimAmount` / `disputedAmount`. Label and reason length caps; evidence batch size 1–20. | `test_RevertWhen_*` (around 20 tests) |
+| SC05 | Input validation | Offer validated in full: distinct non-zero parties, allow-listed token, non-zero deposit, end date in the future and within 5 years, expiry, nonce. Amounts bounded by `deposit` / `claimAmount` / `disputedAmount`. Label and reason length caps; evidence batch size 1–20. Unknown lease IDs revert with an explicit `LeaseNotFound(id)`. | `test_RevertWhen_*` (around 20 tests), Scenarios 5–6 in `Scenarios.ts` |
 | SC06 | Unchecked external calls | `SafeERC20` for every transfer. Balance-delta check rejects fee-on-transfer tokens. `permit` wrapped in `try/catch`. Token metadata in `tokenURI` read with `try/catch`. | `test_FeeOnTransferTokenRejected`, front-run permit test in `LeaseLifecycle.ts` |
 | SC07 | Arithmetic errors | Only one division, the 50/50 split: the odd unit goes to the tenant, and conservation is exact because `toLandlord = disputed − toTenant`. Basis-point stats are informational only. | `test_ArbiterTimeout_SplitsEvenly` (odd amount) |
 | SC08 | Reentrancy | Checks-effects-interactions everywhere; `nonReentrant` (transient storage, EIP-1153) on deposit and withdraw; pull payments; records minted with `_mint` (no receiver callback). | `test_ReentrantWithdrawIsBlocked` (malicious tenant contract with a token callback) |

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useAccount, useConnect, useDisconnect, useSwitchChain } from "wagmi";
 import { DEMO_ACCOUNTS, demoRoleOf } from "../lib/demoConnector";
 import { shortAddress } from "../lib/format";
-import { useKeyback } from "../lib/hooks";
+import { useHandback } from "../lib/hooks";
 import { supportedChainIds } from "../lib/contracts";
 
 export function WalletButton() {
@@ -87,13 +87,13 @@ export function WalletButton() {
 }
 
 export function ChainNotice() {
-  const { unsupported } = useKeyback();
+  const { unsupported } = useHandback();
   const { switchChain, chains } = useSwitchChain();
   if (!unsupported) return null;
   const targets = chains.filter((c) => supportedChainIds.includes(c.id));
   return (
     <div className="notice notice-warn">
-      Keyback isn't deployed on this network.
+      Handback isn't deployed on this network.
       {targets.map((c) => (
         <button key={c.id} className="link-btn" onClick={() => switchChain({ chainId: c.id })}>
           Switch to {c.name}

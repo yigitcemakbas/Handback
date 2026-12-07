@@ -2,13 +2,13 @@
 pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
-import {KeybackEscrow} from "../contracts/KeybackEscrow.sol";
+import {HandbackEscrow} from "../contracts/HandbackEscrow.sol";
 import {RentalRecord} from "../contracts/RentalRecord.sol";
 import {TestStablecoin} from "../contracts/TestStablecoin.sol";
 import {IRentalRecord, RecordData, Outcome, Role} from "../contracts/interfaces/IRentalRecord.sol";
 
-contract KeybackEscrowTest is Test {
-    KeybackEscrow escrow;
+contract HandbackEscrowTest is Test {
+    HandbackEscrow escrow;
     RentalRecord records;
     TestStablecoin usd;
 
@@ -30,7 +30,7 @@ contract KeybackEscrowTest is Test {
         records = new RentalRecord();
         address[] memory tokens = new address[](1);
         tokens[0] = address(usd);
-        escrow = new KeybackEscrow(IRentalRecord(address(records)), owner, tokens);
+        escrow = new HandbackEscrow(IRentalRecord(address(records)), owner, tokens);
         records.bindEscrow(address(escrow));
 
         leaseEnd = uint64(block.timestamp + 365 days);
@@ -42,8 +42,8 @@ contract KeybackEscrowTest is Test {
 
     // ------------------------------------------------------------------ helpers
 
-    function _offer(uint128 deposit) internal returns (KeybackEscrow.LeaseOffer memory o) {
-        o = KeybackEscrow.LeaseOffer({
+    function _offer(uint128 deposit) internal returns (HandbackEscrow.LeaseOffer memory o) {
+        o = HandbackEscrow.LeaseOffer({
             landlord: landlord,
             tenant: tenant,
             arbiter: arbiter,
@@ -56,13 +56,13 @@ contract KeybackEscrowTest is Test {
         });
     }
 
-    function _sign(KeybackEscrow.LeaseOffer memory o, uint256 pk) internal view returns (bytes memory) {
+    function _sign(HandbackEscrow.LeaseOffer memory o, uint256 pk) internal view returns (bytes memory) {
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, escrow.hashOffer(o));
         return abi.encodePacked(r, s, v);
     }
 
     function _open(uint128 deposit) internal returns (uint256 id) {
-        KeybackEscrow.LeaseOffer memory o = _offer(deposit);
+        HandbackEscrow.LeaseOffer memory o = _offer(deposit);
         bytes memory sig = _sign(o, LANDLORD_PK);
         vm.prank(tenant);
         id = escrow.createLease(o, sig);
@@ -75,12 +75,12 @@ contract KeybackEscrowTest is Test {
         escrow.fileClaim(id, claim, "Broken oven door");
     }
 
-    function _status(uint256 id) internal view returns (KeybackEscrow.Status) {
+    function _status(uint256 id) internal view returns (HandbackEscrow.Status) {
         return escrow.getLease(id).status;
     }
 
     function _assertConserved(uint256 id) internal view {
-        KeybackEscrow.Lease memory l = escrow.getLease(id);
+        HandbackEscrow.Lease memory l = escrow.getLease(id);
         assertEq(uint256(l.paidToTenant) + l.paidToLandlord, l.deposit, "deposit not conserved");
         assertEq(
             usd.balanceOf(address(escrow)),
@@ -93,103 +93,103 @@ contract KeybackEscrowTest is Test {
 
     function test_CreateLease_StoresTermsAndPullsDeposit() public {
         uint256 id = _open(DEPOSIT);
-        KeybackEscrow.Lease memory l = escrow.getLease(id);
+        HandbackEscrow.Lease memory l = escrow.getLease(id);
         assertEq(id, 1);
         assertEq(l.landlord, landlord);
         assertEq(l.tenant, tenant);
         assertEq(l.arbiter, arbiter);
         assertEq(l.deposit, DEPOSIT);
-        assertEq(uint8(l.status), uint8(KeybackEscrow.Status.Active));
+        assertEq(uint8(l.status), uint8(HandbackEscrow.Status.Active));
         assertEq(usd.balanceOf(address(escrow)), DEPOSIT);
         assertEq(escrow.leasesOf(tenant).length, 1);
         assertEq(escrow.leasesOf(arbiter)[0], id);
     }
 
     function test_RevertWhen_SignedByWrongKey() public {
-        KeybackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
+        HandbackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
         bytes memory sig = _sign(o, 0xBAD);
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.InvalidSignature.selector);
+        vm.expectRevert(HandbackEscrow.InvalidSignature.selector);
         escrow.createLease(o, sig);
     }
 
     function test_RevertWhen_TermsTamperedAfterSigning() public {
-        KeybackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
+        HandbackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
         bytes memory sig = _sign(o, LANDLORD_PK);
         o.deposit = 1e6; // tenant tries to lower the deposit
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.InvalidSignature.selector);
+        vm.expectRevert(HandbackEscrow.InvalidSignature.selector);
         escrow.createLease(o, sig);
     }
 
     function test_RevertWhen_OfferReplayed() public {
-        KeybackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
+        HandbackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
         bytes memory sig = _sign(o, LANDLORD_PK);
         vm.startPrank(tenant);
         escrow.createLease(o, sig);
-        vm.expectRevert(KeybackEscrow.NonceAlreadyUsed.selector);
+        vm.expectRevert(HandbackEscrow.NonceAlreadyUsed.selector);
         escrow.createLease(o, sig);
         vm.stopPrank();
     }
 
     function test_RevertWhen_OfferCancelled() public {
-        KeybackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
+        HandbackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
         bytes memory sig = _sign(o, LANDLORD_PK);
         vm.prank(landlord);
         escrow.cancelOffer(o.nonce);
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.NonceAlreadyUsed.selector);
+        vm.expectRevert(HandbackEscrow.NonceAlreadyUsed.selector);
         escrow.createLease(o, sig);
     }
 
     function test_RevertWhen_OfferExpired() public {
-        KeybackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
+        HandbackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
         bytes memory sig = _sign(o, LANDLORD_PK);
         vm.warp(o.offerExpiry + 1);
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.OfferExpired.selector);
+        vm.expectRevert(HandbackEscrow.OfferExpired.selector);
         escrow.createLease(o, sig);
     }
 
     function test_RevertWhen_SubmittedByNonTenant() public {
-        KeybackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
+        HandbackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
         bytes memory sig = _sign(o, LANDLORD_PK);
         vm.prank(stranger);
-        vm.expectRevert(KeybackEscrow.NotTenant.selector);
+        vm.expectRevert(HandbackEscrow.NotTenant.selector);
         escrow.createLease(o, sig);
     }
 
     function test_RevertWhen_ArbiterIsAParty() public {
-        KeybackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
+        HandbackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
         o.arbiter = tenant;
         bytes memory sig = _sign(o, LANDLORD_PK);
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.InvalidParties.selector);
+        vm.expectRevert(HandbackEscrow.InvalidParties.selector);
         escrow.createLease(o, sig);
     }
 
     function test_RevertWhen_TokenNotAllowed() public {
         TestStablecoin other = new TestStablecoin();
-        KeybackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
+        HandbackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
         o.token = address(other);
         bytes memory sig = _sign(o, LANDLORD_PK);
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.TokenNotAllowed.selector);
+        vm.expectRevert(HandbackEscrow.TokenNotAllowed.selector);
         escrow.createLease(o, sig);
     }
 
     function test_RevertWhen_EndDateInPastOrTooFar() public {
-        KeybackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
+        HandbackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
         o.endsAt = uint64(block.timestamp);
         bytes memory sig = _sign(o, LANDLORD_PK);
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.InvalidEndDate.selector);
+        vm.expectRevert(HandbackEscrow.InvalidEndDate.selector);
         escrow.createLease(o, sig);
 
         o.endsAt = uint64(block.timestamp + 6 * 365 days);
         sig = _sign(o, LANDLORD_PK);
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.InvalidEndDate.selector);
+        vm.expectRevert(HandbackEscrow.InvalidEndDate.selector);
         escrow.createLease(o, sig);
     }
 
@@ -198,7 +198,7 @@ contract KeybackEscrowTest is Test {
         vm.prank(owner);
         escrow.pause();
 
-        KeybackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
+        HandbackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
         bytes memory sig = _sign(o, LANDLORD_PK);
         vm.prank(tenant);
         vm.expectRevert(); // EnforcedPause
@@ -247,27 +247,27 @@ contract KeybackEscrowTest is Test {
         (hs[0], hs[1]) = (keccak256("kitchen.jpg"), keccak256("bathroom.jpg"));
         (ls[0], ls[1]) = ("kitchen.jpg", "bathroom.jpg");
         vm.expectEmit(true, true, false, true);
-        emit KeybackEscrow.EvidenceRecorded(id, tenant, KeybackEscrow.EvidenceKind.MoveIn, hs[0], ls[0]);
+        emit HandbackEscrow.EvidenceRecorded(id, tenant, HandbackEscrow.EvidenceKind.MoveIn, hs[0], ls[0]);
         vm.expectEmit(true, true, false, true);
-        emit KeybackEscrow.EvidenceRecorded(id, tenant, KeybackEscrow.EvidenceKind.MoveIn, hs[1], ls[1]);
+        emit HandbackEscrow.EvidenceRecorded(id, tenant, HandbackEscrow.EvidenceKind.MoveIn, hs[1], ls[1]);
         vm.prank(tenant);
-        escrow.recordEvidence(id, KeybackEscrow.EvidenceKind.MoveIn, hs, ls);
+        escrow.recordEvidence(id, HandbackEscrow.EvidenceKind.MoveIn, hs, ls);
     }
 
     function test_RevertWhen_EvidenceFromStrangerOrBadBatch() public {
         uint256 id = _open(DEPOSIT);
         (bytes32[] memory hs, string[] memory ls) = _one(bytes32(0), "");
         vm.prank(stranger);
-        vm.expectRevert(KeybackEscrow.NotParty.selector);
-        escrow.recordEvidence(id, KeybackEscrow.EvidenceKind.Other, hs, ls);
+        vm.expectRevert(HandbackEscrow.NotParty.selector);
+        escrow.recordEvidence(id, HandbackEscrow.EvidenceKind.Other, hs, ls);
 
         vm.startPrank(tenant);
-        vm.expectRevert(KeybackEscrow.InvalidEvidenceBatch.selector);
-        escrow.recordEvidence(id, KeybackEscrow.EvidenceKind.Other, new bytes32[](0), new string[](0));
-        vm.expectRevert(KeybackEscrow.InvalidEvidenceBatch.selector);
-        escrow.recordEvidence(id, KeybackEscrow.EvidenceKind.Other, new bytes32[](2), new string[](1));
-        vm.expectRevert(KeybackEscrow.InvalidEvidenceBatch.selector);
-        escrow.recordEvidence(id, KeybackEscrow.EvidenceKind.Other, new bytes32[](21), new string[](21));
+        vm.expectRevert(HandbackEscrow.InvalidEvidenceBatch.selector);
+        escrow.recordEvidence(id, HandbackEscrow.EvidenceKind.Other, new bytes32[](0), new string[](0));
+        vm.expectRevert(HandbackEscrow.InvalidEvidenceBatch.selector);
+        escrow.recordEvidence(id, HandbackEscrow.EvidenceKind.Other, new bytes32[](2), new string[](1));
+        vm.expectRevert(HandbackEscrow.InvalidEvidenceBatch.selector);
+        escrow.recordEvidence(id, HandbackEscrow.EvidenceKind.Other, new bytes32[](21), new string[](21));
         vm.stopPrank();
     }
 
@@ -275,9 +275,9 @@ contract KeybackEscrowTest is Test {
         uint256 id = _open(DEPOSIT);
         vm.warp(leaseEnd);
         vm.startPrank(landlord);
-        vm.expectRevert(KeybackEscrow.InvalidReason.selector);
+        vm.expectRevert(HandbackEscrow.InvalidReason.selector);
         escrow.fileClaim(id, 1e6, "");
-        vm.expectRevert(KeybackEscrow.InvalidReason.selector);
+        vm.expectRevert(HandbackEscrow.InvalidReason.selector);
         escrow.fileClaim(id, 1e6, string(new bytes(501)));
         vm.stopPrank();
     }
@@ -297,7 +297,7 @@ contract KeybackEscrowTest is Test {
         uint256 id = _open(DEPOSIT);
         uint256 availableAt = leaseEnd + escrow.CLAIM_WINDOW();
         vm.warp(availableAt - 1);
-        vm.expectRevert(abi.encodeWithSelector(KeybackEscrow.TooEarly.selector, availableAt));
+        vm.expectRevert(abi.encodeWithSelector(HandbackEscrow.TooEarly.selector, availableAt));
         escrow.finalize(id);
 
         vm.warp(availableAt);
@@ -313,13 +313,13 @@ contract KeybackEscrowTest is Test {
     function test_FileClaim_ReleasesUnclaimedPartImmediately() public {
         uint256 id = _openAndClaim(300e6);
         assertEq(escrow.withdrawable(tenant, address(usd)), 700e6);
-        assertEq(uint8(_status(id)), uint8(KeybackEscrow.Status.Claimed));
+        assertEq(uint8(_status(id)), uint8(HandbackEscrow.Status.Claimed));
     }
 
     function test_RevertWhen_ClaimBeforeLeaseEnds() public {
         uint256 id = _open(DEPOSIT);
         vm.prank(landlord);
-        vm.expectRevert(KeybackEscrow.LeaseNotEnded.selector);
+        vm.expectRevert(HandbackEscrow.LeaseNotEnded.selector);
         escrow.fileClaim(id, 1e6, "x");
     }
 
@@ -327,7 +327,7 @@ contract KeybackEscrowTest is Test {
         uint256 id = _open(DEPOSIT);
         vm.warp(leaseEnd + escrow.CLAIM_WINDOW());
         vm.prank(landlord);
-        vm.expectRevert(KeybackEscrow.ClaimWindowClosed.selector);
+        vm.expectRevert(HandbackEscrow.ClaimWindowClosed.selector);
         escrow.fileClaim(id, 1e6, "x");
     }
 
@@ -335,10 +335,10 @@ contract KeybackEscrowTest is Test {
         uint256 id = _open(DEPOSIT);
         vm.warp(leaseEnd);
         vm.prank(landlord);
-        vm.expectRevert(KeybackEscrow.InvalidAmount.selector);
+        vm.expectRevert(HandbackEscrow.InvalidAmount.selector);
         escrow.fileClaim(id, DEPOSIT + 1, "x");
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.NotLandlord.selector);
+        vm.expectRevert(HandbackEscrow.NotLandlord.selector);
         escrow.fileClaim(id, 1e6, "x");
     }
 
@@ -378,8 +378,8 @@ contract KeybackEscrowTest is Test {
 
     function test_PartialAccept_CreatesDispute() public {
         uint256 id = _dispute(300e6, 100e6);
-        KeybackEscrow.Lease memory l = escrow.getLease(id);
-        assertEq(uint8(l.status), uint8(KeybackEscrow.Status.Disputed));
+        HandbackEscrow.Lease memory l = escrow.getLease(id);
+        assertEq(uint8(l.status), uint8(HandbackEscrow.Status.Disputed));
         assertEq(l.disputedAmount, 200e6);
         assertEq(escrow.withdrawable(landlord, address(usd)), 100e6);
         assertEq(escrow.withdrawable(tenant, address(usd)), 700e6);
@@ -388,7 +388,7 @@ contract KeybackEscrowTest is Test {
     function test_ArbiterSplitsOnlyDisputedAmount() public {
         uint256 id = _dispute(300e6, 100e6);
         vm.prank(arbiter);
-        vm.expectRevert(KeybackEscrow.InvalidAmount.selector);
+        vm.expectRevert(HandbackEscrow.InvalidAmount.selector);
         escrow.resolveDispute(id, 200e6 + 1);
 
         vm.prank(arbiter);
@@ -405,7 +405,7 @@ contract KeybackEscrowTest is Test {
     function test_RevertWhen_NonArbiterResolves() public {
         uint256 id = _dispute(300e6, 0);
         vm.prank(landlord);
-        vm.expectRevert(KeybackEscrow.NotArbiter.selector);
+        vm.expectRevert(HandbackEscrow.NotArbiter.selector);
         escrow.resolveDispute(id, 0);
     }
 
@@ -413,10 +413,10 @@ contract KeybackEscrowTest is Test {
         uint256 id = _dispute(300e6, 0);
         vm.prank(landlord);
         escrow.proposeSettlement(id, 100e6);
-        assertEq(uint8(_status(id)), uint8(KeybackEscrow.Status.Disputed));
+        assertEq(uint8(_status(id)), uint8(HandbackEscrow.Status.Disputed));
         vm.prank(tenant);
         escrow.proposeSettlement(id, 150e6); // counter-offer: no match
-        assertEq(uint8(_status(id)), uint8(KeybackEscrow.Status.Disputed));
+        assertEq(uint8(_status(id)), uint8(HandbackEscrow.Status.Disputed));
         vm.prank(landlord);
         escrow.proposeSettlement(id, 150e6); // landlord meets the tenant
         assertEq(uint8(escrow.getLease(id).outcome), uint8(Outcome.Settled));
@@ -437,11 +437,11 @@ contract KeybackEscrowTest is Test {
         uint256 id = _dispute(301e6 + 1, 0); // odd amount
         vm.warp(block.timestamp + escrow.ARBITRATION_WINDOW());
         vm.prank(arbiter);
-        vm.expectRevert(KeybackEscrow.DeadlinePassed.selector);
+        vm.expectRevert(HandbackEscrow.DeadlinePassed.selector);
         escrow.resolveDispute(id, 0);
 
         escrow.finalize(id);
-        KeybackEscrow.Lease memory l = escrow.getLease(id);
+        HandbackEscrow.Lease memory l = escrow.getLease(id);
         assertEq(uint8(l.outcome), uint8(Outcome.ArbiterTimeout));
         assertEq(l.paidToLandlord, 150_500_000); // floor half
         (, uint32 timedOut,) = escrow.arbiterStats(arbiter);
@@ -457,7 +457,7 @@ contract KeybackEscrowTest is Test {
         escrow.releaseDeposit(id);
         vm.startPrank(tenant);
         escrow.withdraw(address(usd));
-        vm.expectRevert(KeybackEscrow.NothingToWithdraw.selector);
+        vm.expectRevert(HandbackEscrow.NothingToWithdraw.selector);
         escrow.withdraw(address(usd));
         vm.stopPrank();
         assertEq(usd.balanceOf(address(escrow)), 0);
@@ -519,37 +519,37 @@ contract KeybackEscrowTest is Test {
         vm.startPrank(owner);
         escrow.pause();
         escrow.unpause();
-        vm.expectRevert(KeybackEscrow.ZeroAddress.selector);
+        vm.expectRevert(HandbackEscrow.ZeroAddress.selector);
         escrow.setTokenAllowed(address(0), true);
         vm.stopPrank();
         _open(DEPOSIT); // works again after unpause
     }
 
     function test_RevertWhen_ConstructedWithoutRecords() public {
-        vm.expectRevert(KeybackEscrow.ZeroAddress.selector);
-        new KeybackEscrow(IRentalRecord(address(0)), owner, new address[](0));
+        vm.expectRevert(HandbackEscrow.ZeroAddress.selector);
+        new HandbackEscrow(IRentalRecord(address(0)), owner, new address[](0));
     }
 
     function test_RevertWhen_ZeroDeposit() public {
-        KeybackEscrow.LeaseOffer memory o = _offer(0);
+        HandbackEscrow.LeaseOffer memory o = _offer(0);
         bytes memory sig = _sign(o, LANDLORD_PK);
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.ZeroDeposit.selector);
+        vm.expectRevert(HandbackEscrow.ZeroDeposit.selector);
         escrow.createLease(o, sig);
     }
 
     function test_RevertWhen_PermitPathWithUnlistedToken() public {
-        KeybackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
+        HandbackEscrow.LeaseOffer memory o = _offer(DEPOSIT);
         o.token = address(0xdead);
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.TokenNotAllowed.selector);
+        vm.expectRevert(HandbackEscrow.TokenNotAllowed.selector);
         escrow.createLeaseWithPermit(o, "", 0, 0, bytes32(0), bytes32(0));
     }
 
     function test_RevertWhen_OfferCancelledTwice() public {
         vm.startPrank(landlord);
         escrow.cancelOffer(42);
-        vm.expectRevert(KeybackEscrow.NonceAlreadyUsed.selector);
+        vm.expectRevert(HandbackEscrow.NonceAlreadyUsed.selector);
         escrow.cancelOffer(42);
         vm.stopPrank();
     }
@@ -558,41 +558,41 @@ contract KeybackEscrowTest is Test {
         (bytes32[] memory hs, string[] memory ls) = _one(bytes32(0), "");
         vm.prank(tenant);
         vm.expectRevert(
-            abi.encodeWithSelector(KeybackEscrow.WrongStatus.selector, KeybackEscrow.Status.Active, KeybackEscrow.Status.None)
+            abi.encodeWithSelector(HandbackEscrow.LeaseNotFound.selector, 99)
         );
-        escrow.recordEvidence(99, KeybackEscrow.EvidenceKind.Other, hs, ls);
+        escrow.recordEvidence(99, HandbackEscrow.EvidenceKind.Other, hs, ls);
 
         uint256 id = _open(DEPOSIT);
         (hs, ls) = _one(bytes32(0), string(new bytes(97)));
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.LabelTooLong.selector);
-        escrow.recordEvidence(id, KeybackEscrow.EvidenceKind.Other, hs, ls);
+        vm.expectRevert(HandbackEscrow.LabelTooLong.selector);
+        escrow.recordEvidence(id, HandbackEscrow.EvidenceKind.Other, hs, ls);
     }
 
     function test_RevertWhen_RespondingWronglyToClaim() public {
         uint256 id = _openAndClaim(300e6);
         vm.prank(landlord);
-        vm.expectRevert(KeybackEscrow.NotTenant.selector);
+        vm.expectRevert(HandbackEscrow.NotTenant.selector);
         escrow.respondToClaim(id, 0);
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.InvalidAmount.selector);
+        vm.expectRevert(HandbackEscrow.InvalidAmount.selector);
         escrow.respondToClaim(id, 300e6 + 1);
         vm.warp(block.timestamp + escrow.RESPONSE_WINDOW());
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.DeadlinePassed.selector);
+        vm.expectRevert(HandbackEscrow.DeadlinePassed.selector);
         escrow.respondToClaim(id, 0);
     }
 
     function test_RevertWhen_FinalizingEarlyInClaimOrDispute() public {
         uint256 id = _openAndClaim(300e6);
         uint256 deadline = escrow.getLease(id).deadline;
-        vm.expectRevert(abi.encodeWithSelector(KeybackEscrow.TooEarly.selector, deadline));
+        vm.expectRevert(abi.encodeWithSelector(HandbackEscrow.TooEarly.selector, deadline));
         escrow.finalize(id);
 
         vm.prank(tenant);
         escrow.respondToClaim(id, 0);
         deadline = escrow.getLease(id).deadline;
-        vm.expectRevert(abi.encodeWithSelector(KeybackEscrow.TooEarly.selector, deadline));
+        vm.expectRevert(abi.encodeWithSelector(HandbackEscrow.TooEarly.selector, deadline));
         escrow.finalize(id);
     }
 
@@ -600,15 +600,15 @@ contract KeybackEscrowTest is Test {
         uint256 active = _open(DEPOSIT);
         uint256 id = _dispute(300e6, 0);
         vm.prank(tenant);
-        vm.expectRevert(KeybackEscrow.InvalidAmount.selector);
+        vm.expectRevert(HandbackEscrow.InvalidAmount.selector);
         escrow.proposeSettlement(id, 300e6 + 1);
         vm.prank(stranger);
-        vm.expectRevert(KeybackEscrow.NotParty.selector);
+        vm.expectRevert(HandbackEscrow.NotParty.selector);
         escrow.proposeSettlement(id, 1);
         // Wrong phase: settlement is only for disputes.
         vm.prank(tenant);
         vm.expectRevert(
-            abi.encodeWithSelector(KeybackEscrow.WrongStatus.selector, KeybackEscrow.Status.Disputed, KeybackEscrow.Status.Active)
+            abi.encodeWithSelector(HandbackEscrow.WrongStatus.selector, HandbackEscrow.Status.Disputed, HandbackEscrow.Status.Active)
         );
         escrow.proposeSettlement(active, 0);
     }
@@ -676,7 +676,7 @@ contract KeybackEscrowTest is Test {
         vm.prank(tenant);
         escrow.respondToClaim(id, accepted);
 
-        if (_status(id) == KeybackEscrow.Status.Disputed) {
+        if (_status(id) == HandbackEscrow.Status.Disputed) {
             uint128 disputed = escrow.getLease(id).disputedAmount;
             share = uint128(bound(share, 0, disputed));
             uint8 p = path % 3;
@@ -686,7 +686,7 @@ contract KeybackEscrowTest is Test {
             } else if (p == 1) {
                 vm.prank(landlord);
                 escrow.proposeSettlement(id, share);
-                if (_status(id) != KeybackEscrow.Status.Closed) {
+                if (_status(id) != HandbackEscrow.Status.Closed) {
                     vm.prank(tenant);
                     escrow.proposeSettlement(id, share);
                 }
@@ -696,7 +696,7 @@ contract KeybackEscrowTest is Test {
             }
         }
 
-        assertEq(uint8(_status(id)), uint8(KeybackEscrow.Status.Closed));
+        assertEq(uint8(_status(id)), uint8(HandbackEscrow.Status.Closed));
         _assertConserved(id);
 
         uint256 tenantOwed = escrow.withdrawable(tenant, address(usd));

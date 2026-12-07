@@ -1,3 +1,5 @@
+import { StateMachine } from "../components/StateMachine";
+
 /** Plain-language explainer: the two questions everyone asks first. */
 export function How() {
   return (
@@ -37,6 +39,34 @@ export function How() {
           <p>If the arbiter goes silent for 14 days, the disputed amount is split 50/50. Every stage has a deadline and a default outcome.</p>
         </li>
       </ol>
+
+      <h2>The lifecycle the contract enforces</h2>
+      <p>A lease can only move forward along these arrows. Anything else is rejected by the contract with a named error.</p>
+      <StateMachine />
+
+      <h2>What the contract guarantees</h2>
+      <ul className="guarantees">
+        <li>
+          <strong>Every unit of the deposit is accounted for.</strong> Paid to the tenant plus paid to the landlord always equals the deposit, checked on every
+          close.
+        </li>
+        <li>
+          <strong>Only the right person can act.</strong> Only the landlord claims, only the tenant answers, only the named arbiter rules, and the arbiter can
+          only split the disputed part. The contract owner has no function that touches deposits.
+        </li>
+        <li>
+          <strong>No money is ever stuck.</strong> Every stage has a deadline and a default outcome that anyone can trigger.
+        </li>
+        <li>
+          <strong>Nothing is paid twice.</strong> Payouts are credited once and withdrawn once; a closed lease cannot be reopened.
+        </li>
+        <li>
+          <strong>Nothing is deleted.</strong> Claims, reasons, evidence fingerprints and rulings are permanent events on the chain.
+        </li>
+      </ul>
+      <p className="muted small">
+        Open any lease and press <em>Run rule checks</em> to watch the contract refuse forbidden actions live.
+      </p>
 
       <h2>What about evidence?</h2>
       <p>

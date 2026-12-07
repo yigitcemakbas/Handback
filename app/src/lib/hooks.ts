@@ -4,7 +4,7 @@ import type { Address, Hex } from "viem";
 import { escrowAbi, getDeployment, tokenAbi } from "./contracts";
 
 /** Active chain + deployment + account in one place. */
-export function useKeyback() {
+export function useHandback() {
   const { address, isConnected, chainId: walletChainId } = useAccount();
   const configChainId = useChainId();
   const chainId = walletChainId ?? configChainId;
@@ -19,7 +19,7 @@ export function useChainNow(): bigint {
 }
 
 export function useToken() {
-  const { deployment, address } = useKeyback();
+  const { deployment, address } = useHandback();
   const token = deployment?.token;
   const { data } = useReadContracts({
     allowFailure: false,
@@ -45,7 +45,7 @@ export function useToken() {
 }
 
 export function useWithdrawable(account?: Address) {
-  const { deployment } = useKeyback();
+  const { deployment } = useHandback();
   return useReadContract({
     address: deployment?.escrow,
     abi: escrowAbi,
@@ -56,20 +56,21 @@ export function useWithdrawable(account?: Address) {
 }
 
 export function useLease(leaseId: bigint | undefined) {
-  const { deployment } = useKeyback();
+  const { deployment } = useHandback();
   return useReadContract({
     address: deployment?.escrow,
     abi: escrowAbi,
     functionName: "getLease",
     args: leaseId !== undefined ? [leaseId] : undefined,
-    query: { enabled: !!deployment && leaseId !== undefined },
+    // An unknown ID reverts with LeaseNotFound; retrying won't change that.
+    query: { enabled: !!deployment && leaseId !== undefined, retry: false },
   });
 }
 
 export type LeaseData = NonNullable<ReturnType<typeof useLease>["data"]>;
 
 export function useArbiterStats(arbiter: Address | undefined) {
-  const { deployment } = useKeyback();
+  const { deployment } = useHandback();
   const { data } = useReadContract({
     address: deployment?.escrow,
     abi: escrowAbi,
@@ -117,7 +118,7 @@ const eventNames = [
 ] as const;
 
 export function useLeaseEvents(leaseId: bigint | undefined) {
-  const { deployment, chainId } = useKeyback();
+  const { deployment, chainId } = useHandback();
   const client = usePublicClient();
 
   return useQuery({

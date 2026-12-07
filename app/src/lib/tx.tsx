@@ -11,7 +11,7 @@ import {
   type Hex,
   type TransactionReceipt,
 } from "viem";
-import { errorMessages, tokenAbi } from "./contracts";
+import { errorMessages, escrowAbi, tokenAbi } from "./contracts";
 
 // -----------------------------------------------------------------------------
 // Toasts
@@ -54,23 +54,44 @@ export const useToast = () => useContext(ToastContext);
 // Errors
 // -----------------------------------------------------------------------------
 
+/** The custom error a contract call reverted with (e.g. "NotLandlord"), if any. */
+export function revertName(e: unknown): string | undefined {
+  if (!(e instanceof BaseError)) return undefined;
+  const reverted = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
+  if (reverted?.data?.errorName) return reverted.data.errorName;
+
+  // Errors from the token aren't in the escrow ABI, and some nodes (Hardhat 3 for errors with
+  // arguments) only put the revert data in the message text. Decode whatever data we can find.
+  const raw = (reverted?.raw as Hex | undefined) ?? findRevertData(e);
+  if (!raw) return undefined;
+  for (const abi of [escrowAbi, tokenAbi]) {
+    try {
+      return decodeErrorResult({ abi, data: raw }).errorName;
+    } catch {
+      /* not from this contract */
+    }
+  }
+  return undefined;
+}
+
+function findRevertData(e: BaseError): Hex | undefined {
+  let found: Hex | undefined;
+  e.walk((x) => {
+    const text = x instanceof BaseError ? `${x.details} ${x.message}` : String((x as Error)?.message ?? "");
+    const match = /return data: (0x[0-9a-fA-F]{8,})/.exec(text);
+    if (match) found = match[1] as Hex;
+    return !!found;
+  });
+  return found;
+}
+
 export function explainError(e: unknown): string {
   if (e instanceof BaseError) {
     if (e.walk((x) => x instanceof UserRejectedRequestError)) return "Request rejected in your wallet.";
+    const name = revertName(e);
+    if (name) return errorMessages[name] ?? `The contract rejected this (${name}).`;
     const reverted = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
-    if (reverted) {
-      let name = reverted.data?.errorName;
-      // Errors bubbling up from the token aren't in the escrow ABI: try the token ABI.
-      if (!name && reverted.raw) {
-        try {
-          name = decodeErrorResult({ abi: tokenAbi, data: reverted.raw as Hex }).errorName;
-        } catch {
-          /* unknown */
-        }
-      }
-      if (name) return errorMessages[name] ?? `The contract rejected this (${name}).`;
-      return reverted.shortMessage;
-    }
+    if (reverted) return reverted.shortMessage;
     return e.shortMessage;
   }
   if (e instanceof Error) return e.message;

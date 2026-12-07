@@ -1,7 +1,7 @@
 import { useReadContract, useReadContracts } from "wagmi";
 import type { Address } from "viem";
 import { recordsAbi } from "./contracts";
-import { useKeyback } from "./hooks";
+import { useHandback } from "./hooks";
 
 export interface RentalRecordView {
   tokenId: bigint;
@@ -17,7 +17,7 @@ export interface RentalRecordView {
 
 /** Reads every soulbound record an address holds, including the on-chain SVG artwork. */
 export function usePassport(address: Address | undefined) {
-  const { deployment } = useKeyback();
+  const { deployment } = useHandback();
   const ids = useReadContract({
     address: deployment?.records,
     abi: recordsAbi,

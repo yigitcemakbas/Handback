@@ -20,7 +20,7 @@ export function getDeployment(chainId: number | undefined): Deployment | undefin
 
 export const supportedChainIds = Object.keys(deployments).map(Number);
 
-/** Mirrors `KeybackEscrow.Status`. */
+/** Mirrors `HandbackEscrow.Status`. */
 export const Status = { None: 0, Active: 1, Claimed: 2, Disputed: 3, Closed: 4 } as const;
 export type StatusValue = (typeof Status)[keyof typeof Status];
 
@@ -58,7 +58,7 @@ export const LEASE_OFFER_TYPES = {
 } as const;
 
 export function escrowDomain(chainId: number, escrow: Address) {
-  return { name: "Keyback", version: "1", chainId, verifyingContract: escrow } as const;
+  return { name: "Handback", version: "1", chainId, verifyingContract: escrow } as const;
 }
 
 /** Human explanations for the escrow's custom errors. */
@@ -76,6 +76,7 @@ export const errorMessages: Record<string, string> = {
   InvalidSignature: "The landlord's signature does not match these terms.",
   UnsupportedToken: "This token behaves unexpectedly on transfer and cannot be used.",
   WrongStatus: "The lease is not in the right stage for this action.",
+  LeaseNotFound: "No lease exists with that number.",
   LeaseNotEnded: "The landlord can only file a claim after the lease has ended.",
   ClaimWindowClosed: "The 14-day claim window has closed.",
   DeadlinePassed: "The deadline for this step has passed.",

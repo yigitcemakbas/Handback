@@ -1,5 +1,5 @@
 /**
- * Deploys RentalRecord + KeybackEscrow (+ a TestStablecoin unless STABLECOIN_ADDRESS is set)
+ * Deploys RentalRecord + HandbackEscrow (+ a TestStablecoin unless STABLECOIN_ADDRESS is set)
  * and writes addresses + ABIs into the web app.
  *
  *   npx hardhat run scripts/deploy.ts --network localhost
@@ -28,10 +28,10 @@ const recordsAddress = await records.getAddress();
 const deployBlock = (await records.deploymentTransaction()!.wait())!.blockNumber;
 console.log(`  RentalRecord           ${recordsAddress}`);
 
-const escrow = await ethers.deployContract("KeybackEscrow", [recordsAddress, deployer.address, [tokenAddress]]);
+const escrow = await ethers.deployContract("HandbackEscrow", [recordsAddress, deployer.address, [tokenAddress]]);
 await escrow.waitForDeployment();
 const escrowAddress = await escrow.getAddress();
-console.log(`  KeybackEscrow          ${escrowAddress}`);
+console.log(`  HandbackEscrow         ${escrowAddress}`);
 
 await (await records.bindEscrow(escrowAddress)).wait();
 console.log("  RentalRecord bound to escrow");

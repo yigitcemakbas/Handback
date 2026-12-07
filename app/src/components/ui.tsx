@@ -19,6 +19,21 @@ export function Button({
   );
 }
 
+/** Check / cross / pending mark drawn as SVG, so it renders in Inter-only UI without fallback glyphs. */
+export function Mark({ ok }: { ok: boolean | undefined }) {
+  return (
+    <svg className="mark" viewBox="0 0 16 16" width="14" height="14" aria-hidden focusable="false">
+      {ok === undefined ? (
+        <circle cx="8" cy="8" r="2" fill="currentColor" />
+      ) : ok ? (
+        <path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      ) : (
+        <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      )}
+    </svg>
+  );
+}
+
 export function Pill({ tone, children }: { tone: Tone; children: ReactNode }) {
   return <span className={`pill pill-${tone}`}>{children}</span>;
 }

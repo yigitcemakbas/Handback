@@ -11,8 +11,8 @@ import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {IRentalRecord, RecordData, Outcome, Role} from "./interfaces/IRentalRecord.sol";
 
-/// @title  KeybackEscrow — trust-minimised rental deposit protection
-/// @author Keyback
+/// @title  HandbackEscrow — trust-minimised rental deposit protection
+/// @author Handback
 /// @notice Holds a tenant's security deposit so that neither side can take it unilaterally.
 ///
 ///         1. The landlord signs a lease offer off-chain (EIP-712) and sends it to the tenant.
@@ -36,7 +36,7 @@ import {IRentalRecord, RecordData, Outcome, Role} from "./interfaces/IRentalReco
 ///           `withdraw`. A recipient that cannot receive tokens (e.g. a USDC-blacklisted
 ///           address) can never block the other party.
 ///         - Every state has a deadline, so no deposit can be stuck forever.
-contract KeybackEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuardTransient {
+contract HandbackEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuardTransient {
     using SafeERC20 for IERC20;
 
     // ---------------------------------------------------------------------
@@ -196,24 +196,41 @@ contract KeybackEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuardTransie
     error InvalidEvidenceBatch();
     error EtherNotAccepted();
     error ZeroAddress();
+    error LeaseNotFound(uint256 leaseId);
 
     // ---------------------------------------------------------------------
     // Modifiers
     // ---------------------------------------------------------------------
 
+    /// @dev Every per-lease modifier first checks the lease exists, so a wrong ID always fails with
+    ///      the explicit `LeaseNotFound` instead of a confusing role or status error.
+    modifier leaseExists(uint256 leaseId) {
+        _requireExists(leaseId);
+        _;
+    }
+
     modifier onlyStatus(uint256 leaseId, Status expected) {
+        _requireExists(leaseId);
         Status actual = _leases[leaseId].status;
         if (actual != expected) revert WrongStatus(expected, actual);
         _;
     }
 
     modifier onlyLandlord(uint256 leaseId) {
+        _requireExists(leaseId);
         if (msg.sender != _leases[leaseId].landlord) revert NotLandlord();
         _;
     }
 
     modifier onlyTenant(uint256 leaseId) {
+        _requireExists(leaseId);
         if (msg.sender != _leases[leaseId].tenant) revert NotTenant();
+        _;
+    }
+
+    modifier onlyArbiter(uint256 leaseId) {
+        _requireExists(leaseId);
+        if (msg.sender != _leases[leaseId].arbiter) revert NotArbiter();
         _;
     }
 
@@ -222,7 +239,7 @@ contract KeybackEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuardTransie
     // ---------------------------------------------------------------------
 
     constructor(IRentalRecord records_, address initialOwner, address[] memory tokens)
-        EIP712("Keyback", "1")
+        EIP712("Handback", "1")
         Ownable(initialOwner)
     {
         if (address(records_) == address(0)) revert ZeroAddress();
@@ -356,9 +373,8 @@ contract KeybackEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuardTransie
         EvidenceKind kind,
         bytes32[] calldata contentHashes,
         string[] calldata labels
-    ) external {
+    ) external leaseExists(leaseId) {
         Lease storage l = _leases[leaseId];
-        if (l.status == Status.None) revert WrongStatus(Status.Active, Status.None);
         if (msg.sender != l.landlord && msg.sender != l.tenant && msg.sender != l.arbiter) revert NotParty();
         uint256 n = contentHashes.length;
         if (n == 0 || n > MAX_EVIDENCE_BATCH || labels.length != n) revert InvalidEvidenceBatch();
@@ -459,9 +475,12 @@ contract KeybackEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuardTransie
 
     /// @notice The arbiter decides how the disputed amount is split. The arbiter can never
     ///         receive funds and cannot touch anything outside the disputed amount.
-    function resolveDispute(uint256 leaseId, uint128 toTenant) external onlyStatus(leaseId, Status.Disputed) {
+    function resolveDispute(uint256 leaseId, uint128 toTenant)
+        external
+        onlyArbiter(leaseId)
+        onlyStatus(leaseId, Status.Disputed)
+    {
         Lease storage l = _leases[leaseId];
-        if (msg.sender != l.arbiter) revert NotArbiter();
         if (block.timestamp >= l.deadline) revert DeadlinePassed();
         if (toTenant > l.disputedAmount) revert InvalidAmount();
 
@@ -478,7 +497,7 @@ contract KeybackEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuardTransie
     // 5. Deadlines — callable by anyone, so no deposit can ever be stuck
     // ---------------------------------------------------------------------
 
-    function finalize(uint256 leaseId) external {
+    function finalize(uint256 leaseId) external leaseExists(leaseId) {
         Lease storage l = _leases[leaseId];
         Status status = l.status;
 
@@ -521,7 +540,9 @@ contract KeybackEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuardTransie
     // Views
     // ---------------------------------------------------------------------
 
-    function getLease(uint256 leaseId) external view returns (Lease memory) {
+    /// @notice Full state of a lease: parties, token, amounts, status, deadline and outcome.
+    ///         Reverts with `LeaseNotFound` for an ID that was never opened.
+    function getLease(uint256 leaseId) external view leaseExists(leaseId) returns (Lease memory) {
         return _leases[leaseId];
     }
 
@@ -552,6 +573,10 @@ contract KeybackEscrow is EIP712, Ownable2Step, Pausable, ReentrancyGuardTransie
     // ---------------------------------------------------------------------
     // Internal
     // ---------------------------------------------------------------------
+
+    function _requireExists(uint256 leaseId) private view {
+        if (_leases[leaseId].status == Status.None) revert LeaseNotFound(leaseId);
+    }
 
     function _setTokenAllowed(address token, bool allowed) private {
         if (token == address(0)) revert ZeroAddress();

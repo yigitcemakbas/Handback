@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { outcomeLabels } from "../lib/contracts";
 import { asAddress, formatAmount, formatDate } from "../lib/format";
-import { useArbiterStats, useKeyback, useToken } from "../lib/hooks";
+import { useArbiterStats, useHandback, useToken } from "../lib/hooks";
 import { usePassport } from "../lib/passport";
 import { navigate } from "../lib/router";
 import { AddressTag, Button, Empty } from "../components/ui";
+import { svgFromDataUri } from "../lib/svg";
 
 export function Passport({ address: param }: { address?: string }) {
-  const { address: me } = useKeyback();
+  const { address: me } = useHandback();
   const address = asAddress(param ?? "") ?? me;
   const [lookup, setLookup] = useState("");
   const token = useToken();
@@ -43,7 +44,7 @@ export function Passport({ address: param }: { address?: string }) {
             <AddressTag address={address} link={false} />
           </p>
           <p className="muted measure">
-            Soulbound records issued automatically when a Keyback lease closes. They can't be transferred, bought or faked, so a tenant with no credit history
+            Soulbound records issued automatically when a Handback lease closes. They can't be transferred, bought or faked, so a tenant with no credit history
             can still prove they leave places in good order.
           </p>
         </div>
@@ -100,7 +101,7 @@ export function Passport({ address: param }: { address?: string }) {
         <div className="records">
           {p.records.map((r) => (
             <article key={r.tokenId.toString()} className="record">
-              {r.image ? <img src={r.image} alt={`Rental record ${r.tokenId}`} /> : null}
+              <RecordArt uri={r.image} tokenId={r.tokenId} />
               <div className="record-meta">
                 <a href={`#/lease/${r.leaseId}`}>Lease No. {r.leaseId.toString()}</a>
                 <span>
@@ -118,4 +119,11 @@ export function Passport({ address: param }: { address?: string }) {
       {search}
     </div>
   );
+}
+
+/** On-chain SVG drawn inline (sanitized) so it uses the page's Inter font. */
+function RecordArt({ uri, tokenId }: { uri: string; tokenId: bigint }) {
+  const svg = useMemo(() => (uri ? svgFromDataUri(uri) : undefined), [uri]);
+  if (!svg) return null;
+  return <div className="record-art" role="img" aria-label={`Rental record ${tokenId}`} dangerouslySetInnerHTML={{ __html: svg }} />;
 }

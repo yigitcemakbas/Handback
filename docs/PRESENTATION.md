@@ -34,15 +34,17 @@ If anything breaks mid-demo: stop the node, then repeat steps 1–2 (30 seconds)
 | 8 | Tenant | Accept 100, dispute 300 | "Only the disputed 300 stays locked." |
 | 9 | Arbiter | Rule 200 to the tenant | "The arbiter can only split those 300. They can't take a cent, and their record is public." |
 | 10 | Tenant | **Withdraw**, then **Passport** | "Both sides got a soulbound NFT, generated entirely on-chain: a rental history a tenant can show their next landlord." |
+| 11 | — | Back to the lease → **Rule checks** → **Run rule checks** | "Now let's try to break it. Each line is a forbidden call sent to the real contract: a stranger releasing money, the landlord ruling on their own dispute, the owner withdrawing deposits, a lease that doesn't exist. Every one is refused, with a named error." |
 
 Optional, if time allows: create a second lease and press **+14 days** twice without the landlord claiming, then **Finalize** → "Silence means a full refund, and anyone can trigger it."
 
 ## 3. How it's built (about 2 minutes)
 
-- **Contracts:** `KeybackEscrow` (state machine plus pull payments), `RentalRecord` (ERC-721 + ERC-5192 soulbound, SVG generated in Solidity), a test stablecoin with permit.
+- **Contracts:** `HandbackEscrow` (state machine plus pull payments), `RentalRecord` (ERC-721 + ERC-5192 soulbound, SVG generated in Solidity), a test stablecoin with permit.
 - **Standards:** ERC-20, EIP-712, EIP-2612, ERC-721, ERC-5192, ERC-1271.
 - **Security:** mapped to the OWASP Smart Contract Top 10 (2026), with attack tests: a reentrancy attacker contract, a fee-on-transfer token, signature replay against another deployment, and an owner trying to take funds.
-- **Testing:** 57 tests, a fuzz test of the conservation invariant, and 100% line coverage on the escrow.
+- **Testing:** 65 tests, including the 8 scenarios from the specification (`npm run scenarios`), a fuzz test of the conservation invariant, and 100% line coverage on the escrow.
+- **Specification:** [SPECIFICATION.md](SPECIFICATION.md) follows the course's sample structure: actors, functions, data structures, rules, state machine (also on the *How it works* page), scenarios.
 - **Gas:** packed structs, evidence in event logs instead of storage, a transient-storage reentrancy guard, custom errors.
 - **Frontend:** React + wagmi/viem. No backend; the lease history is rebuilt from events.
 

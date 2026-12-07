@@ -2,7 +2,7 @@ import { useState } from "react";
 import { escrowAbi, evidenceKinds, Status } from "../lib/contracts";
 import { fileLabel, formatBytes, type HashedFile } from "../lib/files";
 import { formatDate, sameAddress, shortAddress } from "../lib/format";
-import { useKeyback, type LeaseData, type TimedLeaseEvent } from "../lib/hooks";
+import { useHandback, type LeaseData, type TimedLeaseEvent } from "../lib/hooks";
 import { useTx } from "../lib/tx";
 import { FileDrop } from "./FileDrop";
 import { Button } from "./ui";
@@ -14,7 +14,7 @@ type EvidenceEvent = Extract<TimedLeaseEvent, { kind: "evidence" }>;
  * go on-chain. Later, anyone can drop the original file to prove it hasn't been altered.
  */
 export function EvidencePanel({ leaseId, lease, events }: { leaseId: bigint; lease: LeaseData; events: TimedLeaseEvent[] }) {
-  const { address, deployment } = useKeyback();
+  const { address, deployment } = useHandback();
   const { send, pending } = useTx();
   const [staged, setStaged] = useState<HashedFile[]>([]);
   const [kind, setKind] = useState(lease.status === Status.Active ? 0 : 1);

@@ -93,6 +93,17 @@ export const escrowAbi = [
     "type": "error"
   },
   {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "leaseId",
+        "type": "uint256"
+      }
+    ],
+    "name": "LeaseNotFound",
+    "type": "error"
+  },
+  {
     "inputs": [],
     "name": "NonceAlreadyUsed",
     "type": "error"
@@ -200,12 +211,12 @@ export const escrowAbi = [
   {
     "inputs": [
       {
-        "internalType": "enum KeybackEscrow.Status",
+        "internalType": "enum HandbackEscrow.Status",
         "name": "expected",
         "type": "uint8"
       },
       {
-        "internalType": "enum KeybackEscrow.Status",
+        "internalType": "enum HandbackEscrow.Status",
         "name": "actual",
         "type": "uint8"
       }
@@ -364,7 +375,7 @@ export const escrowAbi = [
       },
       {
         "indexed": false,
-        "internalType": "enum KeybackEscrow.EvidenceKind",
+        "internalType": "enum HandbackEscrow.EvidenceKind",
         "name": "kind",
         "type": "uint8"
       },
@@ -848,7 +859,7 @@ export const escrowAbi = [
             "type": "uint64"
           }
         ],
-        "internalType": "struct KeybackEscrow.LeaseOffer",
+        "internalType": "struct HandbackEscrow.LeaseOffer",
         "name": "offer",
         "type": "tuple"
       },
@@ -919,7 +930,7 @@ export const escrowAbi = [
             "type": "uint64"
           }
         ],
-        "internalType": "struct KeybackEscrow.LeaseOffer",
+        "internalType": "struct HandbackEscrow.LeaseOffer",
         "name": "offer",
         "type": "tuple"
       },
@@ -1067,7 +1078,7 @@ export const escrowAbi = [
             "type": "uint40"
           },
           {
-            "internalType": "enum KeybackEscrow.Status",
+            "internalType": "enum HandbackEscrow.Status",
             "name": "status",
             "type": "uint8"
           },
@@ -1127,7 +1138,7 @@ export const escrowAbi = [
             "type": "bytes32"
           }
         ],
-        "internalType": "struct KeybackEscrow.Lease",
+        "internalType": "struct HandbackEscrow.Lease",
         "name": "",
         "type": "tuple"
       }
@@ -1185,7 +1196,7 @@ export const escrowAbi = [
             "type": "uint64"
           }
         ],
-        "internalType": "struct KeybackEscrow.LeaseOffer",
+        "internalType": "struct HandbackEscrow.LeaseOffer",
         "name": "o",
         "type": "tuple"
       }
@@ -1329,7 +1340,7 @@ export const escrowAbi = [
         "type": "uint256"
       },
       {
-        "internalType": "enum KeybackEscrow.EvidenceKind",
+        "internalType": "enum HandbackEscrow.EvidenceKind",
         "name": "kind",
         "type": "uint8"
       },

@@ -32,7 +32,7 @@ export async function exportToApp(chainId: number, deployment: Deployment) {
   await writeFile(deploymentsFile, JSON.stringify(all, null, 2) + "\n");
 
   const abis = {
-    escrowAbi: await abiOf("KeybackEscrow.sol", "KeybackEscrow"),
+    escrowAbi: await abiOf("HandbackEscrow.sol", "HandbackEscrow"),
     recordsAbi: await abiOf("RentalRecord.sol", "RentalRecord"),
     tokenAbi: await abiOf("TestStablecoin.sol", "TestStablecoin"),
   };

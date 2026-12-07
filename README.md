@@ -1,10 +1,10 @@
-# Keyback
+# Handback
 
 **Rental deposits held by a smart contract, not by the landlord.**
 
 When you rent a home you hand the landlord a security deposit, and from then on they hold all the leverage. Unfair deductions and deposits that never come back are a constant source of landlord–tenant disputes. Some countries (the UK since 2007, for example) force landlords to lodge deposits with government-approved protection schemes for exactly this reason. Most countries have nothing comparable.
 
-Keyback is a trust-minimised deposit protection protocol on Ethereum:
+Handback is a trust-minimised deposit protection protocol on Ethereum:
 
 - The deposit sits in an **escrow contract that neither party can spend unilaterally**.
 - The rules for getting it back are **fixed in code, with hard deadlines**. If the landlord stays silent, the tenant is refunded automatically.
@@ -21,7 +21,7 @@ sequenceDiagram
     autonumber
     actor L as Landlord
     actor T as Tenant
-    participant E as KeybackEscrow
+    participant E as HandbackEscrow
     actor A as Arbiter
     L-->>T: Signed offer link (EIP-712, off-chain, free)
     T->>E: createLeaseWithPermit(offer, sig, permit), one tx
@@ -56,6 +56,22 @@ sequenceDiagram
 
 The deadlines are protocol constants, not negotiable terms, so the stronger party can't write a one-year claim window into the lease.
 
+### Lease state machine
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Active: tenant accepts signed offer
+    Active --> Claimed: landlord files claim
+    Claimed --> Disputed: tenant disputes some or all
+    Active --> Closed: released, or no claim in 14 days
+    Claimed --> Closed: accepted, no answer in 7 days, or claim withdrawn
+    Disputed --> Closed: settled, ruled, or 50/50 after 14 days
+    Closed --> [*]
+```
+
+`Closed` is terminal: every state-changing call on a closed lease reverts, and an unknown lease ID reverts with `LeaseNotFound`. The full specification (actors, functions, data structures, security rules and test scenarios) is in **[docs/SPECIFICATION.md](docs/SPECIFICATION.md)**.
+
 ### Why not just use ETH?
 Deposits are denominated in a **stablecoin** (e.g. USDC or EURC), so 1,000 in means 1,000 out. The escrow only accepts allow-listed tokens and **rejects fee-on-transfer tokens at deposit time** (a balance-delta check), which keeps the books exact. The residual risk is a stablecoin de-peg, covered under [Limitations](#limitations).
 
@@ -66,22 +82,25 @@ Deposits are denominated in a **stablecoin** (e.g. USDC or EURC), so 1,000 in me
 ```
 contracts/                 Hardhat 3 project
   contracts/
-    KeybackEscrow.sol      The escrow and dispute state machine
+    HandbackEscrow.sol      The escrow and dispute state machine
     RentalRecord.sol       Soulbound ERC-721 (ERC-5192), fully on-chain SVG metadata
     TestStablecoin.sol     6-decimal ERC-20 + EIP-2612 permit, with a test faucet
     interfaces/            Shared types (Outcome, RecordData)
     mocks/AttackMocks.sol  Malicious contracts used by the attack tests
   test/
-    KeybackEscrow.t.sol    Solidity unit + fuzz tests (forge-std)
+    HandbackEscrow.t.sol    Solidity unit + fuzz tests (forge-std)
     Attacks.t.sol          Reentrancy, fee-on-transfer, cross-deployment replay, admin abuse
     LeaseLifecycle.ts      End-to-end tests with real EIP-712 / permit signatures (ethers v6)
+    Scenarios.ts           The spec's correct and incorrect flows, one test each (npm run scenarios)
+    helpers/handback.ts    Shared fixture and signing helpers
   scripts/
     deploy.ts              Deploys and writes addresses + ABIs into the app
     seed-demo.ts           Local demo history (two finished leases)
 app/                       React 19 + Vite + wagmi 2 + viem
   src/pages/               Home/dashboard, New offer, Review offer, Lease, Passport, How it works
-  src/components/          DepositBar, ActionPanel, EvidencePanel, Timeline, PresenterBar…
+  src/components/          DepositBar, ActionPanel, EvidencePanel, RuleChecks, StateMachine, Timeline, PresenterBar…
 docs/
+  SPECIFICATION.md         Actors, functions, data structures, rules, state machine, test scenarios
   SECURITY.md              Threat model, OWASP Smart Contract Top 10 (2026) mapping
   PRESENTATION.md          Demo script, talking points, likely questions
 ```
@@ -90,26 +109,28 @@ docs/
 
 | Syllabus topic | Where |
 | --- | --- |
-| Ethereum, smart contracts, MetaMask | Browser-wallet connector; all value flows through `KeybackEscrow` |
+| Ethereum, smart contracts, MetaMask | Browser-wallet connector; all value flows through `HandbackEscrow` |
 | Hardhat, test networks | Hardhat 3 (EDR), local node, Sepolia config, deploy scripts |
 | EVM, data types, functions, visibility, events | Packed `Lease` struct (8 slots), `uint40` timestamps, custom errors, 11 events |
 | `fallback` / `receive` | Both revert with `EtherNotAccepted()` so nobody loses ETH sent by mistake |
 | DApp front end, JavaScript | React app reading state with multicall and rebuilding history from event logs |
-| Mappings, inheritance, modifiers, access control | `onlyLandlord` / `onlyTenant` / `onlyStatus`; inherits `EIP712`, `Ownable2Step`, `Pausable`, `ReentrancyGuardTransient` |
+| Mappings, inheritance, modifiers, access control | `onlyLandlord` / `onlyTenant` / `onlyArbiter` / `onlyStatus` / `leaseExists`; inherits `EIP712`, `Ownable2Step`, `Pausable`, `ReentrancyGuardTransient` |
 | Gas and storage optimisation | Struct packing, evidence kept in event logs instead of storage, transient-storage reentrancy guard, `unchecked` where provably safe, `immutable`, custom errors |
 | OWASP Smart Contract Top 10 | [docs/SECURITY.md](docs/SECURITY.md), with dedicated attack tests |
 | NFTs and token standards | ERC-20, EIP-2612 (permit), EIP-712 (typed signatures), ERC-721, ERC-5192 (soulbound), ERC-1271 (smart-wallet landlords via `SignatureChecker`), ERC-5267 |
 
 ## Quality bar
 
-- **57 tests**: 53 Solidity (including a 256-run fuzz test of the core invariant) + 4 TypeScript end-to-end.
-- **100% line and statement coverage** on `KeybackEscrow.sol`, 99% on `RentalRecord.sol`.
+- **65 tests**: 53 Solidity (including a 256-run fuzz test of the core invariant) + 12 TypeScript end-to-end, 8 of which are the [specification's scenarios](docs/SPECIFICATION.md#5-test-scenarios-correct-and-incorrect-flows).
+- **Live rule checks** in the app: every lease page can fire forbidden calls at the deployed contract as dry runs and show the named error each one is refused with.
+- **100% line and statement coverage** on `HandbackEscrow.sol`, 99% on `RentalRecord.sol`.
 - **Core invariant**, checked on every close with `assert` and fuzzed: `paidToTenant + paidToLandlord == deposit`, and the escrow's token balance always equals what it owes.
 - **No admin path to user funds.** The owner can only allow-list tokens and pause *new* leases. Not upgradeable.
 
 ```bash
 cd contracts
 npm test                 # all tests
+npm run scenarios        # just the specification's 8 scenarios
 npm run coverage         # coverage report (HTML in contracts/coverage/)
 npm run gas              # per-function gas table
 ```
@@ -179,7 +200,7 @@ These are known and deliberate scope limits.
 - **Arbiter trust.** Both parties pick the arbiter. A landlord could propose a friendly one, which is why arbiter statistics are public and shown before signing. A juror pool (Kleros-style) is a natural next step.
 - **Pseudonymous reputation.** A tenant with a bad record can start over with a new address. Good records are valuable, so the incentive is to keep one; binding to an identity attestation would close the gap.
 - **Stablecoin risk.** If the stablecoin de-pegs (USDC briefly traded around $0.88 in March 2023), the deposit's real value moves with it.
-- **Legal recognition.** Keyback doesn't replace statutory deposit protection where it exists; it shows what such a scheme looks like without a custodian.
+- **Legal recognition.** Handback doesn't replace statutory deposit protection where it exists; it shows what such a scheme looks like without a custodian.
 - **Unaudited.** This is a course project, so don't use it with real money.
 
 ## Tech

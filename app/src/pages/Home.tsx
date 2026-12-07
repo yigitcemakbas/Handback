@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useReadContract, useReadContracts } from "wagmi";
 import { escrowAbi } from "../lib/contracts";
 import { formatDuration, sameAddress } from "../lib/format";
-import { useChainNow, useKeyback, useToken, type LeaseData } from "../lib/hooks";
+import { useChainNow, useHandback, useToken, type LeaseData } from "../lib/hooks";
 import { extractEncodedOffer } from "../lib/offer";
 import { navigate } from "../lib/router";
 import { describeStage } from "../lib/stage";
@@ -25,7 +25,7 @@ function Landing() {
       <section className="hero">
         <h1>A rental deposit nobody can hold hostage.</h1>
         <p className="lede">
-          Keyback keeps a tenant's security deposit in a smart contract instead of the landlord's bank account. The rules for getting it back are written
+          Handback keeps a tenant's security deposit in a smart contract instead of the landlord's bank account. The rules for getting it back are written
           in code: hard deadlines, tamper-proof evidence, and a full refund by default if the landlord stays silent.
         </p>
         <div className="row">
@@ -81,7 +81,7 @@ function LeaseRow({ id, lease, me, now }: { id: bigint; lease: LeaseData; me?: s
 }
 
 function Dashboard() {
-  const { address, deployment } = useKeyback();
+  const { address, deployment } = useHandback();
   const now = useChainNow();
   const [link, setLink] = useState("");
   const [linkError, setLinkError] = useState("");
@@ -102,7 +102,7 @@ function Dashboard() {
 
   const openLink = () => {
     const encoded = extractEncodedOffer(link);
-    if (!encoded) return setLinkError("That doesn't look like a Keyback offer link.");
+    if (!encoded) return setLinkError("That doesn't look like a Handback offer link.");
     navigate(`/offer/${encoded}`);
   };
 
@@ -168,6 +168,6 @@ function Dashboard() {
 }
 
 export function Home() {
-  const { isConnected } = useKeyback();
+  const { isConnected } = useHandback();
   return isConnected ? <Dashboard /> : <Landing />;
 }

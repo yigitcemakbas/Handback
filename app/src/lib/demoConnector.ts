@@ -41,7 +41,7 @@ export async function rpc<T = unknown>(method: string, params: unknown[] = []): 
   return body.result as T;
 }
 
-const storageKey = (id: string) => `keyback.demo.${id}`;
+const storageKey = (id: string) => `handback.demo.${id}`;
 
 export function demoConnector(account: { role: string; address: Address }) {
   const id = `demo-${account.role.toLowerCase()}`;

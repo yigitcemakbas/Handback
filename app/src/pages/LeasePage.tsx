@@ -1,25 +1,28 @@
 import { Status } from "../lib/contracts";
 import { formatDate, sameAddress } from "../lib/format";
-import { useChainNow, useKeyback, useLease, useLeaseEvents, useToken } from "../lib/hooks";
+import { useChainNow, useHandback, useLease, useLeaseEvents, useToken } from "../lib/hooks";
 import { describeStage } from "../lib/stage";
+import { revertName } from "../lib/tx";
 import { ActionPanel } from "../components/ActionPanel";
 import { DepositBar } from "../components/DepositBar";
 import { EvidencePanel } from "../components/EvidencePanel";
+import { RuleChecks } from "../components/RuleChecks";
 import { Timeline } from "../components/Timeline";
 import { WalletStrip } from "../components/WalletStrip";
 import { AddressTag, Amount, Deadline, Empty, Pill } from "../components/ui";
 
 export function LeasePage({ id }: { id: string }) {
   const leaseId = /^\d+$/.test(id) ? BigInt(id) : undefined;
-  const { address, deployment } = useKeyback();
+  const { address, deployment } = useHandback();
   const now = useChainNow();
   const token = useToken();
-  const { data: lease, isLoading } = useLease(leaseId);
+  const { data: lease, isLoading, error } = useLease(leaseId);
   const events = useLeaseEvents(leaseId).data ?? [];
 
   if (!deployment) return <Empty title="Connect to a supported network to view leases" />;
   if (isLoading) return <p className="muted">Loading lease…</p>;
-  if (!lease || lease.status === Status.None || leaseId === undefined) return <Empty title={`Lease No. ${id} doesn't exist`} />;
+  if (error && revertName(error) !== "LeaseNotFound") return <Empty title={`Couldn't load lease No. ${id}`} />;
+  if (!lease || leaseId === undefined) return <Empty title={`Lease No. ${id} doesn't exist`} />;
 
   const stage = describeStage(lease, now);
   const isParty = [lease.landlord, lease.tenant, lease.arbiter].some((a) => sameAddress(a, address));
@@ -54,6 +57,8 @@ export function LeasePage({ id }: { id: string }) {
           <ActionPanel leaseId={leaseId} lease={lease} stage={stage} now={now} decimals={token.decimals} symbol={token.symbol} />
 
           <EvidencePanel leaseId={leaseId} lease={lease} events={events} />
+
+          <RuleChecks leaseId={leaseId} lease={lease} />
         </div>
 
         <aside className="lease-side">
