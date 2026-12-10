@@ -4,7 +4,7 @@ import { asAddress, formatAmount, formatDate } from "../lib/format";
 import { useArbiterStats, useHandback, useToken } from "../lib/hooks";
 import { usePassport } from "../lib/passport";
 import { navigate } from "../lib/router";
-import { AddressTag, Button, Empty } from "../components/ui";
+import { AddressTag, Button, Empty, PageHead } from "../components/ui";
 import { svgFromDataUri } from "../lib/svg";
 
 export function Passport({ address: param }: { address?: string }) {
@@ -16,108 +16,81 @@ export function Passport({ address: param }: { address?: string }) {
   const arbiter = useArbiterStats(address);
 
   const search = (
-    <div className="panel panel-inline">
-      <label className="field grow">
-        <span className="field-label">Look up any address</span>
-        <input
-          className="input mono"
-          placeholder="0x… a prospective tenant or landlord"
-          value={lookup}
-          onChange={(e) => setLookup(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && asAddress(lookup) && navigate(`/passport/${asAddress(lookup)}`)}
-        />
-      </label>
+    <section className="panel row">
+      <input
+        placeholder="Look up an address (0x…)"
+        value={lookup}
+        onChange={(e) => setLookup(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && asAddress(lookup) && navigate(`/passport/${asAddress(lookup)}`)}
+      />
       <Button variant="secondary" disabled={!asAddress(lookup)} onClick={() => navigate(`/passport/${asAddress(lookup)}`)}>
-        View passport
+        Look up
       </Button>
-    </div>
+    </section>
   );
 
-  if (!address) return <div className="narrow">{search}</div>;
+  const head = (
+    <PageHead
+      title="Rental passport"
+      sub="Soulbound records minted to both parties whenever a lease closes. They can't be transferred or faked."
+    />
+  );
+
+  if (!address)
+    return (
+      <>
+        {head}
+        {search}
+        <p className="muted small">Connect a wallet to see your own records.</p>
+      </>
+    );
+
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
   return (
-    <div className="passport">
-      <header className="page-head">
-        <div>
-          <h1>Rental passport</h1>
-          <p className="muted">
-            <AddressTag address={address} link={false} />
-          </p>
-          <p className="muted measure">
-            Soulbound records issued automatically when a Handback lease closes. They can't be transferred, bought or faked, so a tenant with no credit history
-            can still prove they leave places in good order.
-          </p>
-        </div>
-      </header>
+    <>
+      {head}
 
-      <div className="stats">
-        <div className="stat">
-          <span className="stat-label">As a tenant</span>
-          {p.asTenant ? (
-            <>
-              <span className="stat-value">{p.asTenant.returnedPct}%</span>
-              <span className="stat-note">
-                of deposits returned across {p.asTenant.count} lease{p.asTenant.count === 1 ? "" : "s"} ({p.asTenant.fullRefunds} in full)
-              </span>
-            </>
-          ) : (
-            <span className="stat-note">No records yet</span>
-          )}
-        </div>
-        <div className="stat">
-          <span className="stat-label">As a landlord</span>
-          {p.asLandlord ? (
-            <>
-              <span className="stat-value">{p.asLandlord.returnedPct}%</span>
-              <span className="stat-note">
-                of deposits returned to tenants across {p.asLandlord.count} lease{p.asLandlord.count === 1 ? "" : "s"}
-              </span>
-            </>
-          ) : (
-            <span className="stat-note">No records yet</span>
-          )}
-        </div>
-        <div className="stat">
-          <span className="stat-label">As an arbiter</span>
-          {arbiter && arbiter.resolved + arbiter.timedOut > 0 ? (
-            <>
-              <span className="stat-value">{arbiter.resolved}</span>
-              <span className="stat-note">
-                ruling{arbiter.resolved === 1 ? "" : "s"}
-                {arbiter.avgTenantShare !== null ? `, ${arbiter.avgTenantShare.toFixed(0)}% to tenants on average` : ""}, {arbiter.timedOut} missed
-              </span>
-            </>
-          ) : (
-            <span className="stat-note">No rulings yet</span>
-          )}
-        </div>
-      </div>
+      <section className="panel">
+        <dl>
+          <dt>Address</dt>
+          <dd>
+            <AddressTag address={address} link={false} />
+          </dd>
+          <dt>As tenant</dt>
+          <dd>{p.asTenant ? `${p.asTenant.returnedPct}% of deposits returned over ${plural(p.asTenant.count, "lease")}` : "No records"}</dd>
+          <dt>As landlord</dt>
+          <dd>{p.asLandlord ? `${p.asLandlord.returnedPct}% returned to tenants over ${plural(p.asLandlord.count, "lease")}` : "No records"}</dd>
+          <dt>As arbiter</dt>
+          <dd>
+            {arbiter && arbiter.resolved + arbiter.timedOut > 0
+              ? `${plural(arbiter.resolved, "ruling")}, ${arbiter.timedOut} missed`
+              : "No rulings"}
+          </dd>
+        </dl>
+      </section>
 
       {p.records.length === 0 && !p.isLoading ? (
-        <Empty title="No rental records yet">
-          <p className="muted">A record is minted to both parties whenever a lease closes.</p>
-        </Empty>
+        <Empty title="No rental records yet." />
       ) : (
-        <div className="records">
+        <div className="records" style={{ marginBottom: 16 }}>
           {p.records.map((r) => (
-            <article key={r.tokenId.toString()} className="record">
+            <div key={r.tokenId.toString()} className="panel" style={{ margin: 0 }}>
               <RecordArt uri={r.image} tokenId={r.tokenId} />
-              <div className="record-meta">
-                <a href={`#/lease/${r.leaseId}`}>Lease No. {r.leaseId.toString()}</a>
-                <span>
-                  {r.role} · {outcomeLabels[r.outcome]}
-                </span>
-                <span className="muted small">
+              <p className="small" style={{ margin: "10px 0 0" }}>
+                <a href={`#/lease/${r.leaseId}`}>Lease {r.leaseId.toString()}</a> · {r.role} · {outcomeLabels[r.outcome]}
+                <br />
+                <span className="muted">
                   {formatAmount(r.returnedToTenant, token.decimals)} of {formatAmount(r.deposit, token.decimals)} {token.symbol} returned · {formatDate(r.closedAt)}
                 </span>
-              </div>
-            </article>
+              </p>
+            </div>
           ))}
         </div>
       )}
 
       {search}
-    </div>
+    </>
   );
 }
 

@@ -61,10 +61,6 @@ export function StateMachine() {
         <text x="490" y="257" className="sm-label" textAnchor="middle">Closed</text>
         <text x="490" y="277" className="sm-sub" textAnchor="middle">terminal: payouts credited, rental records minted to both sides</text>
       </svg>
-      <figcaption className="muted small">
-        Each arrow is a contract call or a deadline that anyone can enforce with <span className="mono">finalize()</span>. A closed lease can never be reopened, and
-        every call on it reverts.
-      </figcaption>
     </figure>
   );
 }

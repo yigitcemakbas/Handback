@@ -1,7 +1,8 @@
 import type { Address } from "viem";
 import { evidenceKinds, outcomeLabels } from "../lib/contracts";
 import { formatAmount, formatDate, sameAddress } from "../lib/format";
-import type { LeaseData, TimedLeaseEvent } from "../lib/hooks";
+import { explorerUrl } from "../lib/explorer";
+import { useHandback, type LeaseData, type TimedLeaseEvent } from "../lib/hooks";
 
 function who(address: Address, lease: LeaseData) {
   if (sameAddress(address, lease.landlord)) return "Landlord";
@@ -22,10 +23,11 @@ export function Timeline({
   decimals: number;
   symbol: string;
 }) {
+  const { chainId } = useHandback();
   const amt = (v: bigint) => `${formatAmount(v, decimals)} ${symbol}`;
 
   // Collapse evidence batches (same tx) into one entry.
-  const rows: { key: string; ts: bigint; title: string; body?: string; tone?: string }[] = [];
+  const rows: { key: string; ts: bigint; title: string; body?: string}[] = [];
   for (const e of events) {
     const key = `${e.txHash}-${e.logIndex}`;
     switch (e.kind) {
@@ -48,7 +50,6 @@ export function Timeline({
           ts: e.timestamp,
           title: `Landlord claimed ${amt(e.amount)}`,
           body: `“${e.reason}”${e.released > 0n ? ` · ${amt(e.released)} released to the tenant immediately.` : ""}`,
-          tone: "waiting",
         });
         break;
       case "answer":
@@ -57,7 +58,6 @@ export function Timeline({
           ts: e.timestamp,
           title: e.disputed === 0n ? "Tenant accepted the claim" : `Tenant disputed ${amt(e.disputed)}`,
           body: e.accepted > 0n ? `${amt(e.accepted)} accepted and paid to the landlord.` : "Nothing accepted.",
-          tone: e.disputed > 0n ? "dispute" : undefined,
         });
         break;
       case "settlement":
@@ -72,24 +72,34 @@ export function Timeline({
           ts: e.timestamp,
           title: `Closed: ${outcomeLabels[e.outcome]}`,
           body: `Tenant received ${amt(e.paidToTenant)}, landlord ${amt(e.paidToLandlord)}. Rental records issued to both.`,
-          tone: "done",
         });
         break;
     }
   }
 
+  if (!rows.length) return <p className="muted">No events yet.</p>;
   return (
-    <ol className="timeline">
-      {rows.map((r) => (
-        <li key={r.key} className={`timeline-item${r.tone ? ` timeline-${r.tone}` : ""}`}>
-          <span className="timeline-dot" aria-hidden />
-          <div>
-            <div className="timeline-title">{r.title}</div>
-            {r.body ? <div className="timeline-body">{r.body}</div> : null}
-            <div className="timeline-time mono">{formatDate(r.ts, true)}</div>
-          </div>
-        </li>
-      ))}
+    <ol className="history">
+      {rows.map((r) => {
+        const url = explorerUrl(chainId, "tx", r.key.split("-")[0]);
+        return (
+          <li key={r.key}>
+            <div>{r.title}</div>
+            {r.body ? <div className="muted small">{r.body}</div> : null}
+            <div className="muted small">
+              {formatDate(r.ts, true)}
+              {url ? (
+                <>
+                  {" · "}
+                  <a href={url} target="_blank" rel="noreferrer">
+                    Etherscan
+                  </a>
+                </>
+              ) : null}
+            </div>
+          </li>
+        );
+      })}
     </ol>
   );
 }

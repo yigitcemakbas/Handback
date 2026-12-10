@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useAccount, useConnect, useDisconnect, useSwitchChain } from "wagmi";
+import { useAccount, useConnect, useConnections, useDisconnect, useSwitchChain } from "wagmi";
 import { DEMO_ACCOUNTS, demoRoleOf } from "../lib/demoConnector";
 import { shortAddress } from "../lib/format";
 import { useHandback } from "../lib/hooks";
@@ -9,6 +9,9 @@ export function WalletButton() {
   const { address, connector } = useAccount();
   const { connectors, connect, isPending } = useConnect();
   const { disconnect } = useDisconnect();
+  const connections = useConnections();
+  // "Act as" leaves earlier demo accounts connected; log out of all of them, not just the current one.
+  const disconnectAll = () => connections.forEach((c) => disconnect({ connector: c.connector }));
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -20,7 +23,10 @@ export function WalletButton() {
     return () => document.removeEventListener("mousedown", close);
   }, []);
 
-  const injected = connectors.find((c) => c.type === "injected");
+  // Browser wallets announce themselves (EIP-6963), so MetaMask, Rabby, Coinbase Wallet, Brave etc. each get
+  // their own entry. The generic "injected" connector is only a fallback for older wallets that don't announce.
+  const announced = connectors.filter((c) => c.type === "injected" && c.id !== "injected");
+  const browserWallets = announced.length ? announced : connectors.filter((c) => c.id === "injected");
   const demos = connectors.filter((c) => c.type === "demo");
   const role = demoRoleOf(address);
 
@@ -32,11 +38,11 @@ export function WalletButton() {
 
   return (
     <div className="wallet" ref={ref}>
-      <button className={`btn ${address ? "btn-secondary" : "btn-primary"}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <button className={address ? "secondary" : undefined} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         {address ? (
           <>
-            {role ? <span className="wallet-role">{role}</span> : null}
-            <span className="mono">{shortAddress(address)}</span>
+            {role ? `${role} · ` : null}
+            {shortAddress(address)}
           </>
         ) : isPending ? (
           "Connecting…"
@@ -46,34 +52,31 @@ export function WalletButton() {
       </button>
       {open ? (
         <div className="menu" role="menu">
-          {injected ? (
-            <button className="menu-item" role="menuitem" onClick={() => choose(injected)}>
-              <span>Browser wallet</span>
-              <span className="menu-note">MetaMask or any injected wallet</span>
+          {browserWallets.map((c) => (
+            <button key={c.uid} role="menuitem" onClick={() => choose(c)}>
+              <span>{c.id === "injected" ? "Browser wallet" : c.name}</span>
             </button>
-          ) : null}
+          ))}
           {demos.length ? (
             <>
-              <div className="menu-heading">Local demo accounts · Hardhat test keys</div>
+              <div className="menu-heading">Demo accounts (keys in this browser)</div>
               {demos.map((c, i) => (
-                <button key={c.id} className="menu-item" role="menuitem" onClick={() => choose(c)}>
+                <button key={c.id} role="menuitem" onClick={() => choose(c)}>
                   <span>{DEMO_ACCOUNTS[i].role}</span>
-                  <span className="menu-note mono">{shortAddress(DEMO_ACCOUNTS[i].address)}</span>
+                  <span className="muted">{shortAddress(DEMO_ACCOUNTS[i].address)}</span>
                 </button>
               ))}
             </>
           ) : null}
           {address ? (
             <>
-              <div className="menu-rule" />
-              <a className="menu-item" href={`#/passport/${address}`} onClick={() => setOpen(false)}>
+              <a href={`#/passport/${address}`} onClick={() => setOpen(false)}>
                 My rental passport
               </a>
               <button
-                className="menu-item"
                 onClick={() => {
                   setOpen(false);
-                  disconnect();
+                  disconnectAll();
                 }}
               >
                 Disconnect{connector ? ` ${connector.name}` : ""}
@@ -92,10 +95,10 @@ export function ChainNotice() {
   if (!unsupported) return null;
   const targets = chains.filter((c) => supportedChainIds.includes(c.id));
   return (
-    <div className="notice notice-warn">
+    <div className="panel">
       Handback isn't deployed on this network.
       {targets.map((c) => (
-        <button key={c.id} className="link-btn" onClick={() => switchChain({ chainId: c.id })}>
+        <button key={c.id} className="link" style={{ marginLeft: 8 }} onClick={() => switchChain({ chainId: c.id })}>
           Switch to {c.name}
         </button>
       ))}

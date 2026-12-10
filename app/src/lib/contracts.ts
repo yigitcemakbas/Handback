@@ -8,10 +8,16 @@ export interface Deployment {
   escrow: Address;
   records: Address;
   token: Address;
+  owner?: Address;
+  testToken?: boolean;
   deployBlock: number;
 }
 
-const deployments = deploymentsJson as Record<string, Deployment>;
+/** The public build (VITE_NETWORK=sepolia) ignores the local Hardhat deployment. */
+const publicBuild = import.meta.env.VITE_NETWORK === "sepolia";
+const deployments = Object.fromEntries(
+  Object.entries(deploymentsJson as Record<string, Deployment>).filter(([chainId]) => !(publicBuild && chainId === "31337")),
+);
 
 export function getDeployment(chainId: number | undefined): Deployment | undefined {
   if (chainId === undefined) return undefined;

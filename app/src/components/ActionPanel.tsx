@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { parseUnits } from "viem";
 import { useReadContract } from "wagmi";
 import { escrowAbi, Status } from "../lib/contracts";
+import { demoRoleOf, useDemo } from "../lib/demoConnector";
 import { formatAmount, sameAddress } from "../lib/format";
-import { useArbiterStats, useHandback, type LeaseData } from "../lib/hooks";
+import { useHandback, useWithdrawable, type LeaseData } from "../lib/hooks";
 import type { Stage } from "../lib/stage";
 import { useTx } from "../lib/tx";
-import { Amount, Button } from "./ui";
+import { Button } from "./ui";
 
 interface Props {
   leaseId: bigint;
@@ -17,27 +18,9 @@ interface Props {
   symbol: string;
 }
 
-/** Amount input + range slider that stay in sync, bounded to [0, max]. */
-function AmountPicker({
-  max,
-  value,
-  onChange,
-  decimals,
-  symbol,
-  leftLabel,
-  rightLabel,
-}: {
-  max: bigint;
-  value: bigint;
-  onChange: (v: bigint) => void;
-  decimals: number;
-  symbol: string;
-  leftLabel: string;
-  rightLabel: string;
-}) {
+/** Plain amount box bounded to [0, max]. Invalid input simply isn't applied. */
+function AmountInput({ max, value, onChange, decimals, symbol }: { max: bigint; value: bigint; onChange: (v: bigint) => void; decimals: number; symbol: string }) {
   const [text, setText] = useState(formatAmount(value, decimals).replace(/,/g, ""));
-  // Re-sync the text box only when the value changed from elsewhere (e.g. the slider),
-  // never while the user is mid-typing "4" -> "40" -> "400".
   useEffect(() => {
     setText((current) => {
       try {
@@ -48,48 +31,30 @@ function AmountPicker({
       return formatAmount(value, decimals).replace(/,/g, "");
     });
   }, [value, decimals]);
-  const step = 10n ** BigInt(Math.max(decimals - 2, 0));
 
   return (
-    <div className="picker">
-      <div className="picker-row">
-        <input
-          className="input mono"
-          inputMode="decimal"
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            try {
-              const v = parseUnits(e.target.value || "0", decimals);
-              if (v >= 0n && v <= max) onChange(v);
-            } catch {
-              /* keep typing */
-            }
-          }}
-        />
-        <span className="muted">{symbol}</span>
-      </div>
+    <span className="row" style={{ maxWidth: 380 }}>
       <input
-        type="range"
-        min={0}
-        max={Number(max / step)}
-        value={Number(value / step)}
-        onChange={(e) => onChange(BigInt(e.target.value) * step)}
-        aria-label="Amount"
+        inputMode="decimal"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          try {
+            const v = parseUnits(e.target.value || "0", decimals);
+            if (v >= 0n && v <= max) onChange(v);
+          } catch {
+            /* keep typing */
+          }
+        }}
       />
-      <div className="picker-split">
-        <span>
-          {leftLabel} <strong className="mono">{formatAmount(value, decimals)}</strong>
-        </span>
-        <span>
-          {rightLabel} <strong className="mono">{formatAmount(max - value, decimals)}</strong>
-        </span>
-      </div>
-    </div>
+      <span className="muted">
+        {symbol} (max {formatAmount(max, decimals)})
+      </span>
+    </span>
   );
 }
 
-/** Shows exactly the actions the connected account can take right now — and nothing else. */
+/** Shows exactly the actions the connected account can take right now, and nothing else. */
 export function ActionPanel({ leaseId, lease, stage, now, decimals, symbol }: Props) {
   const { address, deployment } = useHandback();
   const { send, pending } = useTx();
@@ -97,15 +62,26 @@ export function ActionPanel({ leaseId, lease, stage, now, decimals, symbol }: Pr
   const isTenant = sameAddress(address, lease.tenant);
   const isArbiter = sameAddress(address, lease.arbiter);
   const escrow = deployment!.escrow;
-  const call = (label: string, functionName: string, args: readonly unknown[]) =>
-    send(label, { address: escrow, abi: escrowAbi, functionName, args });
+  const call = (label: string, functionName: string, args: readonly unknown[]) => send(label, { address: escrow, abi: escrowAbi, functionName, args });
+  const fmt = (v: bigint) => `${formatAmount(v, decimals)} ${symbol}`;
 
-  const held = lease.deposit - lease.paidToTenant - lease.paidToLandlord;
+  // With demo accounts the inputs come prefilled with the presentation's numbers (still editable).
+  const demo = useDemo();
+  const preset = (n: number, max: bigint) => {
+    const v = parseUnits(String(n), decimals);
+    return v < max ? v : max;
+  };
   const [claim, setClaim] = useState(0n);
   const [reason, setReason] = useState("");
   const [accepted, setAccepted] = useState(0n);
   const [share, setShare] = useState(lease.disputedAmount / 2n);
-  useEffect(() => setShare(lease.disputedAmount / 2n), [lease.disputedAmount]);
+  useEffect(() => {
+    if (!demo.active) return;
+    setClaim(preset(400, lease.deposit));
+    setReason("Oven door cracked");
+  }, [demo.active, lease.deposit]);
+  useEffect(() => setAccepted(demo.active ? preset(100, lease.claimAmount) : 0n), [demo.active, lease.claimAmount]);
+  useEffect(() => setShare(demo.active ? preset(200, lease.disputedAmount) : lease.disputedAmount / 2n), [demo.active, lease.disputedAmount]);
 
   const settlement = useReadContract({
     address: escrow,
@@ -116,16 +92,30 @@ export function ActionPanel({ leaseId, lease, stage, now, decimals, symbol }: Pr
   }).data;
   const landlordOffer = settlement && settlement[0] > 0n ? settlement[0] - 1n : undefined;
   const tenantOffer = settlement && settlement[1] > 0n ? settlement[1] - 1n : undefined;
-  const arbiterStats = useArbiterStats(lease.arbiter);
 
-  const blocks: React.ReactNode[] = [];
+  const blocks: ReactNode[] = [];
 
-  // --- Anyone: deadlines that have passed -------------------------------------
+  // Demo accounts: say whose move it is and switch to them in one click.
+  const tenantOwed = useWithdrawable(lease.tenant);
+  const nextParty =
+    stage.finalizable
+      ? undefined
+      : lease.status === Status.Active && now >= BigInt(lease.endsAt)
+        ? lease.landlord
+        : lease.status === Status.Claimed
+          ? lease.tenant
+          : lease.status === Status.Disputed
+            ? lease.arbiter
+            : lease.status === Status.Closed && lease.paidToTenant > 0n && tenantOwed
+              ? lease.tenant
+              : undefined;
+  const nextRole = demoRoleOf(nextParty) as "Landlord" | "Tenant" | "Arbiter" | undefined;
+  const showNext = demo.active && nextRole && !sameAddress(nextParty, address);
+
   if (stage.finalizable) {
     blocks.push(
-      <div key="finalize" className="action action-ready">
-        <h4>The deadline has passed</h4>
-        <p>The protocol's default rule now applies. Anyone can trigger it; no permission needed.</p>
+      <div key="finalize">
+        <p>The deadline has passed. Anyone can apply the default outcome.</p>
         <Button busy={pending === "Finalize"} onClick={() => call("Finalize", "finalize", [leaseId])}>
           {stage.finalizeLabel}
         </Button>
@@ -133,92 +123,58 @@ export function ActionPanel({ leaseId, lease, stage, now, decimals, symbol }: Pr
     );
   }
 
-  // --- Active -------------------------------------------------------------------
   if (lease.status === Status.Active && !stage.finalizable) {
     const leaseOver = now >= BigInt(lease.endsAt);
-    if (isLandlord) {
-      const release = (
-        <div key="release" className="action">
-          <h4>{leaseOver ? "No damage? Return the deposit" : "Return the deposit early"}</h4>
-          <p>Send the full {formatAmount(lease.deposit, decimals)} {symbol} back to the tenant and close the lease.</p>
-          <Button variant="secondary" busy={pending === "Return deposit"} onClick={() => call("Return deposit", "releaseDeposit", [leaseId])}>
-            Return full deposit
-          </Button>
-        </div>
-      );
-      if (!leaseOver) blocks.push(release);
-      if (leaseOver) {
-        const claimOk = claim > 0n && claim <= lease.deposit && reason.trim().length > 0;
-        blocks.push(
-          <div key="claim" className="action">
-            <h4>File a damage claim</h4>
-            <p>
-              Whatever you don't claim is released to the tenant immediately. The tenant can accept, partly accept, or dispute.
-              Anchor photos in the evidence locker first.
-            </p>
-            <AmountPicker max={lease.deposit} value={claim} onChange={setClaim} decimals={decimals} symbol={symbol} leftLabel="Claim" rightLabel="Released now" />
-            <textarea
-              className="input"
-              rows={3}
-              maxLength={500}
-              placeholder="What is the claim for? e.g. Oven door glass cracked, replacement quote attached."
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-            <Button disabled={!claimOk} busy={pending === "File claim"} onClick={() => call("File claim", "fileClaim", [leaseId, claim, reason.trim()])}>
-              Claim {formatAmount(claim, decimals)} {symbol}
-            </Button>
-          </div>,
-        );
-        blocks.push(release);
-      }
-    }
-    if (isTenant) {
+    if (isLandlord && leaseOver) {
+      const claimOk = claim > 0n && claim <= lease.deposit && reason.trim().length > 0;
       blocks.push(
-        <div key="wait" className="action action-info">
-          <h4>{leaseOver ? "Waiting for the landlord" : "Your deposit is safe"}</h4>
-          <p>
-            {leaseOver
-              ? "The landlord has until the claim window closes to file a claim. If they don't, your full deposit becomes claimable automatically."
-              : "The money sits in the escrow contract, not with your landlord. Anchor move-in photos now: they are your best protection at move-out."}
-          </p>
+        <div key="claim">
+          <p>File a damage claim. The unclaimed rest goes back to the tenant now.</p>
+          <AmountInput max={lease.deposit} value={claim} onChange={setClaim} decimals={decimals} symbol={symbol} />
+          <p />
+          <textarea rows={2} maxLength={500} placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <p />
+          <Button disabled={!claimOk} busy={pending === "File claim"} onClick={() => call("File claim", "fileClaim", [leaseId, claim, reason.trim()])}>
+            Claim {fmt(claim)}
+          </Button>
         </div>,
+      );
+    }
+    if (isLandlord) {
+      blocks.push(
+        <div key="release">
+          <Button variant="secondary" busy={pending === "Return deposit"} onClick={() => call("Return deposit", "releaseDeposit", [leaseId])}>
+            Return full deposit to tenant
+          </Button>
+        </div>,
+      );
+    }
+    if (isTenant && !showNext) {
+      blocks.push(
+        <p key="wait" className="muted">
+          {leaseOver ? "Waiting for the landlord. No claim before the deadline means a full refund." : "Deposit is held in escrow until the lease ends."}
+        </p>,
       );
     }
   }
 
-  // --- Claimed --------------------------------------------------------------------
   if (lease.status === Status.Claimed && !stage.finalizable) {
     if (isTenant) {
       blocks.push(
-        <div key="respond" className="action">
-          <h4>Answer the claim</h4>
-          <p>
-            The landlord claims <Amount value={lease.claimAmount} decimals={decimals} symbol={symbol} strong />. Accept any part you agree with;
-            the rest goes to the arbiter. If you don't answer before the deadline, the claim stands.
-          </p>
-          <AmountPicker
-            max={lease.claimAmount}
-            value={accepted}
-            onChange={setAccepted}
-            decimals={decimals}
-            symbol={symbol}
-            leftLabel="I accept"
-            rightLabel="I dispute"
-          />
-          <div className="row">
-            <Button busy={pending === "Answer claim"} onClick={() => call("Answer claim", "respondToClaim", [leaseId, accepted])}>
-              {accepted === lease.claimAmount ? "Accept the full claim" : accepted === 0n ? "Dispute the whole claim" : "Accept part, dispute the rest"}
-            </Button>
-          </div>
+        <div key="respond">
+          <p>The landlord claims {fmt(lease.claimAmount)}. How much do you accept? The rest goes to the arbiter.</p>
+          <AmountInput max={lease.claimAmount} value={accepted} onChange={setAccepted} decimals={decimals} symbol={symbol} />
+          <p />
+          <Button busy={pending === "Answer claim"} onClick={() => call("Answer claim", "respondToClaim", [leaseId, accepted])}>
+            {accepted === lease.claimAmount ? "Accept full claim" : accepted === 0n ? "Dispute whole claim" : `Accept ${fmt(accepted)}, dispute rest`}
+          </Button>
         </div>,
       );
     }
     if (isLandlord) {
       blocks.push(
-        <div key="withdrawclaim" className="action">
-          <h4>Waiting for the tenant</h4>
-          <p>Changed your mind? Withdrawing the claim returns the remaining {formatAmount(held, decimals)} {symbol} to the tenant.</p>
+        <div key="withdrawclaim">
+          <p className="muted">Waiting for the tenant to answer.</p>
           <Button variant="secondary" busy={pending === "Withdraw claim"} onClick={() => call("Withdraw claim", "releaseDeposit", [leaseId])}>
             Withdraw claim
           </Button>
@@ -227,87 +183,84 @@ export function ActionPanel({ leaseId, lease, stage, now, decimals, symbol }: Pr
     }
   }
 
-  // --- Disputed -------------------------------------------------------------------
   if (lease.status === Status.Disputed && !stage.finalizable) {
     if (isLandlord || isTenant) {
       const theirOffer = isLandlord ? tenantOffer : landlordOffer;
       const myOffer = isLandlord ? landlordOffer : tenantOffer;
       blocks.push(
-        <div key="settle" className="action">
-          <h4>Settle without the arbiter</h4>
-          <p>
-            <Amount value={lease.disputedAmount} decimals={decimals} symbol={symbol} strong /> is disputed. Propose how much goes to the tenant; when
-            both sides name the same number, it pays out instantly.
-          </p>
+        <div key="settle">
+          <p>{fmt(lease.disputedAmount)} is disputed. Propose an amount for the tenant; matching proposals pay out at once.</p>
           {theirOffer !== undefined ? (
-            <div className="offer-callout">
+            <p className="row">
               <span>
-                The {isLandlord ? "tenant" : "landlord"} offers <strong className="mono">{formatAmount(theirOffer, decimals)}</strong> to the tenant,{" "}
-                <strong className="mono">{formatAmount(lease.disputedAmount - theirOffer, decimals)}</strong> to the landlord.
+                {isLandlord ? "Tenant" : "Landlord"} proposes {fmt(theirOffer)} to the tenant.
               </span>
               <Button busy={pending === "Accept settlement"} onClick={() => call("Accept settlement", "proposeSettlement", [leaseId, theirOffer])}>
-                Accept their offer
+                Accept
               </Button>
-            </div>
+            </p>
           ) : null}
-          {myOffer !== undefined ? (
-            <p className="muted">Your current proposal: {formatAmount(myOffer, decimals)} to the tenant.</p>
-          ) : null}
-          <AmountPicker
-            max={lease.disputedAmount}
-            value={share}
-            onChange={setShare}
-            decimals={decimals}
-            symbol={symbol}
-            leftLabel="To tenant"
-            rightLabel="To landlord"
-          />
+          {myOffer !== undefined ? <p className="muted">You proposed {fmt(myOffer)} to the tenant.</p> : null}
+          <AmountInput max={lease.disputedAmount} value={share} onChange={setShare} decimals={decimals} symbol={symbol} />
+          <p />
           <Button variant="secondary" busy={pending === "Propose settlement"} onClick={() => call("Propose settlement", "proposeSettlement", [leaseId, share])}>
-            Propose this split
+            Propose {fmt(share)} to tenant
           </Button>
         </div>,
       );
     }
     if (isArbiter) {
       blocks.push(
-        <div key="rule" className="action">
-          <h4>Rule on the dispute</h4>
-          <p>
-            You can only divide the disputed <Amount value={lease.disputedAmount} decimals={decimals} symbol={symbol} strong /> between the two parties.
-            You cannot receive any of it. Review the evidence locker and the claim reason first.
-          </p>
-          <AmountPicker
-            max={lease.disputedAmount}
-            value={share}
-            onChange={setShare}
-            decimals={decimals}
-            symbol={symbol}
-            leftLabel="To tenant"
-            rightLabel="To landlord"
-          />
+        <div key="rule">
+          <p>Split the disputed {fmt(lease.disputedAmount)}. Amount to the tenant:</p>
+          <AmountInput max={lease.disputedAmount} value={share} onChange={setShare} decimals={decimals} symbol={symbol} />
+          <p />
           <Button busy={pending === "Rule"} onClick={() => call("Rule", "resolveDispute", [leaseId, share])}>
-            Issue ruling
+            Rule: {fmt(share)} to tenant, {fmt(lease.disputedAmount - share)} to landlord
           </Button>
-          {arbiterStats ? (
-            <p className="muted small">
-              Your public record: {arbiterStats.resolved} ruling{arbiterStats.resolved === 1 ? "" : "s"}, {arbiterStats.timedOut} missed deadline
-              {arbiterStats.timedOut === 1 ? "" : "s"}.
-            </p>
-          ) : null}
         </div>,
       );
     }
   }
 
-  if (!blocks.length) {
-    if (lease.status === Status.Closed) return null;
+  // Payouts are credited, not pushed (pull payments), so the money waits here until collected.
+  const owed = useWithdrawable(address);
+  const paidHere = (isTenant && lease.paidToTenant > 0n) || (isLandlord && lease.paidToLandlord > 0n);
+  if (owed && paidHere) {
     blocks.push(
-      <div key="none" className="action action-info">
-        <h4>Nothing for you to do right now</h4>
-        <p>{address ? "This step belongs to another party." : "Connect a wallet to act on this lease."}</p>
+      <div key="collect">
+        <p>Your payout is ready. It stays in the contract until you collect it.</p>
+        <Button busy={pending === "Collect"} onClick={() => send("Collect", { address: escrow, abi: escrowAbi, functionName: "withdraw", args: [deployment!.token] })}>
+          Collect {fmt(owed)}
+        </Button>
       </div>,
     );
   }
 
-  return <div className="actions">{blocks}</div>;
+  if (showNext) {
+    blocks.unshift(
+      <p key="next" className="row">
+        <span>Next step: the {nextRole!.toLowerCase()}.</span>
+        <Button variant="secondary" onClick={() => demo.actAs(nextRole!)}>
+          Act as {nextRole}
+        </Button>
+      </p>,
+    );
+  }
+
+  if (!blocks.length) {
+    if (lease.status === Status.Closed) return null;
+    blocks.push(
+      <p key="none" className="muted">
+        {address ? "Nothing for you to do right now." : "Connect a wallet to act on this lease."}
+      </p>,
+    );
+  }
+
+  return (
+    <section className="panel">
+      <h2>Actions</h2>
+      <div className="stack">{blocks}</div>
+    </section>
+  );
 }

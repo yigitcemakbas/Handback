@@ -3,6 +3,16 @@
     "escrow": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
     "records": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
     "token": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+    "owner": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+    "testToken": true,
     "deployBlock": 2
+  },
+  "11155111": {
+    "escrow": "0x8DB0886aBE1993330B368201838973B7e331AA4A",
+    "records": "0x05e7902BdFa552D5d0760AAFb1d8980f5E9C3F5D",
+    "token": "0x39E24E5334D263c73E5FF57f73032e1CADF48574",
+    "owner": "0xa34968C42e79477664AA2127FfD79A6B976beDDa",
+    "testToken": true,
+    "deployBlock": 12310602
   }
 }

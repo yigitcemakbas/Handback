@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAccount, useBlock, useChainId, usePublicClient, useReadContract, useReadContracts } from "wagmi";
 import type { Address, Hex } from "viem";
 import { escrowAbi, getDeployment, tokenAbi } from "./contracts";
+import { getLeaseLogs, leaseStartBlock } from "./logs";
 
 /** Active chain + deployment + account in one place. */
 export function useHandback() {
@@ -107,42 +108,21 @@ export type TimedLeaseEvent = LeaseEvent & {
   txHash: Hex;
 };
 
-const eventNames = [
-  "LeaseCreated",
-  "EvidenceRecorded",
-  "ClaimFiled",
-  "ClaimAnswered",
-  "SettlementProposed",
-  "DisputeResolved",
-  "LeaseClosed",
-] as const;
-
-export function useLeaseEvents(leaseId: bigint | undefined) {
+/** A lease's history, rebuilt from its events. `createdAt` narrows the block range to scan. */
+export function useLeaseEvents(leaseId: bigint | undefined, createdAt: bigint | undefined) {
   const { deployment, chainId } = useHandback();
   const client = usePublicClient();
 
   return useQuery({
     queryKey: ["lease-events", chainId, deployment?.escrow, leaseId?.toString()],
-    enabled: !!client && !!deployment && leaseId !== undefined,
+    enabled: !!client && !!deployment && leaseId !== undefined && createdAt !== undefined,
     queryFn: async (): Promise<TimedLeaseEvent[]> => {
-      const logs = (
-        await Promise.all(
-          eventNames.map((eventName) =>
-            client!.getContractEvents({
-              address: deployment!.escrow,
-              abi: escrowAbi,
-              eventName,
-              args: { leaseId: leaseId! } as never,
-              fromBlock: BigInt(deployment!.deployBlock),
-              toBlock: "latest",
-            }),
-          ),
-        )
-      ).flat();
+      const fromBlock = await leaseStartBlock(client!, BigInt(deployment!.deployBlock), createdAt!);
+      const logs = await getLeaseLogs(client!, deployment!.escrow, leaseId!, fromBlock);
 
       const blocks = new Map<bigint, bigint>();
       await Promise.all(
-        [...new Set(logs.map((l) => l.blockNumber!))].map(async (n) => {
+        [...new Set(logs.map((l) => l.blockNumber))].map(async (n) => {
           const b = await client!.getBlock({ blockNumber: n });
           blocks.set(n, b.timestamp);
         }),
@@ -177,10 +157,10 @@ export function useLeaseEvents(leaseId: bigint | undefined) {
           }
           return {
             ...ev,
-            blockNumber: log.blockNumber!,
-            logIndex: log.logIndex!,
-            timestamp: blocks.get(log.blockNumber!) ?? 0n,
-            txHash: log.transactionHash!,
+            blockNumber: log.blockNumber,
+            logIndex: log.logIndex,
+            timestamp: blocks.get(log.blockNumber) ?? 0n,
+            txHash: log.transactionHash,
           };
         })
         .sort((x, y) => (x.blockNumber === y.blockNumber ? x.logIndex - y.logIndex : x.blockNumber < y.blockNumber ? -1 : 1));

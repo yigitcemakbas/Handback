@@ -1,22 +1,33 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useConfig } from "wagmi";
 import { signTypedData } from "wagmi/actions";
 import { parseUnits, type Hex } from "viem";
 import { escrowAbi, escrowDomain, LEASE_OFFER_TYPES } from "../lib/contracts";
-import { DEMO_ACCOUNTS, DEMO_CHAIN_ID } from "../lib/demoConnector";
-import type { HashedFile } from "../lib/files";
-import { asAddress, formatAmount, formatDate, sameAddress } from "../lib/format";
-import { useArbiterStats, useChainNow, useHandback, useToken } from "../lib/hooks";
+import { DEMO_ACCOUNTS, useDemo } from "../lib/demoConnector";
+import { asAddress, formatDate, sameAddress } from "../lib/format";
+import { useChainNow, useHandback, useToken } from "../lib/hooks";
 import { computeAgreementHash, offerLink, randomNonce, type OfferPackage } from "../lib/offer";
 import { explainError, useToast, useTx } from "../lib/tx";
-import { FileDrop } from "../components/FileDrop";
-import { Button, Empty, Field } from "../components/ui";
+import { Button, Empty, Field, PageHead } from "../components/ui";
 
 const DAY = 86400n;
+const OFFER_VALID_DAYS = 7n;
 
-function toDateInput(seconds: bigint) {
-  return new Date(Number(seconds) * 1000).toISOString().slice(0, 10);
+/** Seconds since epoch -> value for <input type="datetime-local"> in the viewer's time zone. */
+function toLocalInput(seconds: bigint) {
+  const d = new Date(Number(seconds) * 1000);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
+
+/** Quick lease lengths. The short ones let a testnet demo reach move-out in real time. */
+const DEMO_LENGTH = 3n * 60n;
+const END_PRESETS: { label: string; seconds: bigint }[] = [
+  { label: "3 min", seconds: DEMO_LENGTH },
+  { label: "15 min", seconds: 15n * 60n },
+  { label: "6 months", seconds: 182n * DAY },
+  { label: "1 year", seconds: 365n * DAY },
+];
 
 export function NewOffer() {
   const { address, chainId, deployment } = useHandback();
@@ -25,23 +36,34 @@ export function NewOffer() {
   const now = useChainNow();
   const toast = useToast();
   const { send, pending } = useTx();
-  const isLocal = chainId === DEMO_CHAIN_ID;
+  const demo = useDemo();
 
   const [property, setProperty] = useState("");
-  const [tenant, setTenant] = useState(isLocal ? DEMO_ACCOUNTS[1].address : "");
-  const [arbiter, setArbiter] = useState(isLocal ? DEMO_ACCOUNTS[2].address : "");
+  const [tenant, setTenant] = useState("");
+  const [arbiter, setArbiter] = useState("");
+  // Acting as a demo account: everything is filled in, so the offer is one click.
+  useEffect(() => {
+    if (!demo.active) return;
+    setProperty((p) => p || "Flat 3B, 12 Elm Street");
+    setTenant((t) => t || DEMO_ACCOUNTS[1].address);
+    setArbiter((a) => a || DEMO_ACCOUNTS[2].address);
+    // A 3-minute lease: it ends while the presenter shows the evidence and rule checks, so the
+    // claim, dispute and ruling can follow on the same lease, live on a public chain.
+    setLength(DEMO_LENGTH);
+  }, [demo.active]);
   const [deposit, setDeposit] = useState("1200");
-  const [endDate, setEndDate] = useState(() => toDateInput(now + 365n * DAY));
-  const [validDays, setValidDays] = useState(7);
-  const [file, setFile] = useState<HashedFile | null>(null);
+  // A preset is a length counted from the moment of signing; typing a date sets a fixed end instead.
+  const [length, setLength] = useState<bigint | null>(365n * DAY);
+  const [endLocal, setEndLocal] = useState("");
   const [signing, setSigning] = useState(false);
   const [result, setResult] = useState<OfferPackage | null>(null);
   const [copied, setCopied] = useState(false);
+  const [tried, setTried] = useState(false);
 
   const tenantAddr = asAddress(tenant);
   const arbiterAddr = asAddress(arbiter);
-  const arbiterStats = useArbiterStats(arbiterAddr);
-  const endsAt = BigInt(Math.floor(new Date(`${endDate}T12:00:00Z`).getTime() / 1000));
+  const endsAtMs = new Date(endLocal).getTime();
+  const endsAt = length !== null ? now + length : Number.isFinite(endsAtMs) ? BigInt(Math.floor(endsAtMs / 1000)) : 0n;
 
   const depositUnits = useMemo(() => {
     try {
@@ -62,14 +84,20 @@ export function NewOffer() {
   if (!(endsAt > now)) problems.push("The lease must end in the future.");
 
   if (!address || !deployment) {
-    return <Empty title="Connect a wallet to create a lease offer" />;
+    return (
+      <>
+        <PageHead title="New lease offer" />
+        <Empty title="Connect a wallet to create a lease offer." />
+      </>
+    );
   }
 
   const sign = async () => {
+    setTried(true);
     if (problems.length || !tenantAddr || !arbiterAddr) return;
     setSigning(true);
     try {
-      const fileHash: Hex | null = file?.hash ?? null;
+      const fileHash: Hex | null = null;
       const offer = {
         landlord: address,
         tenant: tenantAddr,
@@ -79,7 +107,7 @@ export function NewOffer() {
         endsAt,
         agreementHash: computeAgreementHash(property, fileHash),
         nonce: randomNonce(),
-        offerExpiry: now + BigInt(validDays) * DAY,
+        offerExpiry: now + OFFER_VALID_DAYS * DAY,
       };
       const signature = await signTypedData(config, {
         domain: escrowDomain(chainId, deployment.escrow),
@@ -95,7 +123,7 @@ export function NewOffer() {
         signature,
         property: property.trim(),
         fileHash,
-        fileName: file?.file.name ?? null,
+        fileName: null,
       });
     } catch (e) {
       toast("error", explainError(e));
@@ -107,18 +135,12 @@ export function NewOffer() {
   if (result) {
     const link = offerLink(result);
     return (
-      <div className="narrow">
-        <header className="page-head">
-          <div>
-            <h1>Offer signed</h1>
-            <p className="muted">
-              Signing cost you nothing: no transaction was sent. Send this link to your tenant by any channel. When they pay the deposit, the lease starts.
-            </p>
-          </div>
-        </header>
+      <>
+        <PageHead title="Offer signed" sub="No transaction was sent and signing cost nothing. The lease starts when the tenant pays the deposit." />
+        <div className="narrow">
         <section className="panel">
-          <Field label="Offer link" hint={`Valid until ${formatDate(result.offer.offerExpiry, true)}. The link contains the signed terms; it can't be edited.`}>
-            <textarea className="input mono linkbox" readOnly rows={4} value={link} onFocus={(e) => e.target.select()} />
+          <Field label="Send this link to the tenant" hint={`Valid until ${formatDate(result.offer.offerExpiry, true)}.`}>
+            <textarea readOnly rows={4} value={link} onFocus={(e) => e.target.select()} />
           </Field>
           <div className="row">
             <Button
@@ -130,11 +152,17 @@ export function NewOffer() {
             >
               {copied ? "Copied" : "Copy link"}
             </Button>
-            <a className="btn btn-secondary" href={link}>
-              Preview as tenant
-            </a>
             <Button
-              variant="ghost"
+              variant="secondary"
+              onClick={async () => {
+                if (demo.active) await demo.actAs("Tenant");
+                window.location.href = link;
+              }}
+            >
+              Open as tenant
+            </Button>
+            <Button
+              variant="secondary"
               busy={pending === "Cancel offer"}
               onClick={async () => {
                 if (await send("Cancel offer", { address: deployment.escrow, abi: escrowAbi, functionName: "cancelOffer", args: [result.offer.nonce] })) {
@@ -142,101 +170,68 @@ export function NewOffer() {
                 }
               }}
             >
-              Revoke this offer
+              Revoke
             </Button>
           </div>
         </section>
-      </div>
+        </div>
+      </>
     );
   }
 
   return (
-    <div className="narrow">
-      <header className="page-head">
-        <div>
-          <h1>New lease offer</h1>
-          <p className="muted">You sign the terms off-chain (free). The tenant reviews them and pays the deposit into escrow, not to you.</p>
-        </div>
-      </header>
-
-      <section className="panel form">
-        <Field label="Property" hint="Shown to the tenant and sealed into the signed terms.">
-          <input className="input" placeholder="Flat 3B, 12 Elm Street, Leeds" value={property} onChange={(e) => setProperty(e.target.value)} />
+    <>
+      <PageHead title="New lease offer" sub="You sign the terms off-chain for free. The tenant pays the deposit into escrow, never to you." />
+      <div className="narrow">
+      <section className="panel">
+        <Field label="Property">
+          <input placeholder="Flat 3B, 12 Elm Street" value={property} onChange={(e) => setProperty(e.target.value)} />
+        </Field>
+        <Field label="Tenant address">
+          <input placeholder="0x…" value={tenant} onChange={(e) => setTenant(e.target.value)} />
+        </Field>
+        <Field label="Arbiter address">
+          <input placeholder="0x…" value={arbiter} onChange={(e) => setArbiter(e.target.value)} />
         </Field>
 
-        <div className="form-2">
-          <Field label="Tenant's wallet address">
-            <input className="input mono" placeholder="0x…" value={tenant} onChange={(e) => setTenant(e.target.value)} />
-          </Field>
-          <Field
-            label="Arbiter"
-            hint={
-              arbiterStats ? (
-                <>
-                  Track record: {arbiterStats.resolved} ruling{arbiterStats.resolved === 1 ? "" : "s"}
-                  {arbiterStats.avgTenantShare !== null ? `, tenants awarded ${arbiterStats.avgTenantShare.toFixed(0)}% of disputed sums on average` : ""},{" "}
-                  {arbiterStats.timedOut} missed deadline{arbiterStats.timedOut === 1 ? "" : "s"}.
-                </>
-              ) : (
-                "A mediator both sides trust, e.g. a letting agency or deposit scheme."
-              )
-            }
-          >
-            <input className="input mono" placeholder="0x…" value={arbiter} onChange={(e) => setArbiter(e.target.value)} />
-          </Field>
-        </div>
-
-        <div className="form-3">
-          <Field label={`Deposit (${token.symbol})`}>
-            <input className="input mono" inputMode="decimal" value={deposit} onChange={(e) => setDeposit(e.target.value)} />
-          </Field>
-          <Field label="Lease ends">
-            <input className="input" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-          </Field>
-          <Field label="Offer valid for">
-            <select className="input" value={validDays} onChange={(e) => setValidDays(Number(e.target.value))}>
-              {[3, 7, 14, 30].map((d) => (
-                <option key={d} value={d}>
-                  {d} days
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
-
-        <Field label="Written agreement (optional)" hint="The PDF stays on your device. Its fingerprint is signed, so the tenant can check they received the exact document.">
-          {file ? (
-            <div className="filechip">
-              <span>{file.file.name}</span>
-              <span className="mono muted">{file.hash.slice(0, 14)}…</span>
-              <button className="link-btn" onClick={() => setFile(null)}>
-                remove
-              </button>
-            </div>
-          ) : (
-            <FileDrop multiple={false} onFiles={(f) => setFile(f[0])} compact>
-              <span>
-                <strong>Attach the rental agreement</strong> <span className="muted">· drop or click</span>
-              </span>
-            </FileDrop>
-          )}
+        <Field label={`Deposit (${token.symbol})`}>
+          <input inputMode="decimal" value={deposit} onChange={(e) => setDeposit(e.target.value)} />
         </Field>
 
-        <div className="summary">
-          <p>
-            You will offer a lease ending <strong>{formatDate(endsAt)}</strong> with a deposit of{" "}
-            <strong className="mono">
-              {formatAmount(depositUnits, token.decimals)} {token.symbol}
-            </strong>
-            . After it ends you will have 14 days to claim damages; otherwise the deposit returns to the tenant automatically.
-          </p>
-        </div>
+        <Field label="Lease ends">
+          <input
+            type="datetime-local"
+            value={length !== null ? toLocalInput(endsAt) : endLocal}
+            onChange={(e) => {
+              setLength(null);
+              setEndLocal(e.target.value);
+            }}
+          />
+        </Field>
+        <p className="row small" style={{ marginTop: -8 }}>
+          {END_PRESETS.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              className="link"
+              style={length === p.seconds ? { fontWeight: 600, textDecoration: "none" } : undefined}
+              onClick={() => setLength(p.seconds)}
+            >
+              {p.label}
+            </button>
+          ))}
+          {length !== null && length < DAY ? <span className="muted">Ends {length / 60n} minutes after you sign.</span> : null}
+        </p>
 
-        {problems.length ? <p className="field-error">{problems[0]}</p> : null}
-        <Button onClick={sign} busy={signing} disabled={problems.length > 0}>
+        {tried && problems.length ? <p className="error small">{problems[0]}</p> : null}
+        <Button onClick={sign} busy={signing}>
           Sign offer
         </Button>
+        <p className="muted small" style={{ margin: "10px 0 0" }}>
+          After the lease ends you have 14 days to claim damages. No claim means a full refund.
+        </p>
       </section>
-    </div>
+      </div>
+    </>
   );
 }

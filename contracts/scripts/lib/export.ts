@@ -9,7 +9,20 @@ export interface Deployment {
   escrow: string;
   records: string;
   token: string;
+  /** Initial contract owner, needed to verify the escrow's constructor arguments. */
+  owner: string;
+  /** True when the deploy script created the test stablecoin (vs. an existing token). */
+  testToken: boolean;
   deployBlock: number;
+}
+
+/** Reads app/src/generated/deployments.json. */
+export async function readDeployments(): Promise<Record<string, Deployment>> {
+  try {
+    return JSON.parse(await readFile(path.join(outDir, "deployments.json"), "utf8"));
+  } catch {
+    return {};
+  }
 }
 
 async function abiOf(source: string, name: string) {

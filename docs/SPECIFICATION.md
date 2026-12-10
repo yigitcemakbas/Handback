@@ -139,7 +139,7 @@ The full suite has **65 tests**: 53 Solidity tests (including a fuzz test of dep
 
 | Required deliverable | Where |
 | --- | --- |
-| Solidity contracts, commented and deployable | [`contracts/contracts/`](../contracts/contracts/): NatSpec on every public function. Deploy with `npm run deploy:local` or `deploy:sepolia` |
+| Solidity contracts, commented and deployable | [`contracts/contracts/`](../contracts/contracts/): NatSpec on every public function. Deploy with `npm run deploy:local` or `deploy:sepolia`, then `verify:sepolia` publishes the source on Etherscan |
 | Short specification or presentation of the problem and design | This document, plus [README.md](../README.md) and [PRESENTATION.md](PRESENTATION.md) |
 | Lifecycle or state-machine diagram | Section 4, and the *How it works* page in the app |
 | Screenshots or live demo of the main scenarios | Live demo script in [PRESENTATION.md](PRESENTATION.md), the in-app Rule checks panel, and `npm run scenarios` output |

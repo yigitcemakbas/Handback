@@ -36,7 +36,9 @@ export function formatDuration(fromSeconds: bigint, toSeconds: bigint): string {
   if (d > 60) return `${Math.round(d / 30)} months`;
   if (d > 0) return h ? `${d} d ${h} h` : `${d} days`;
   if (h > 0) return m ? `${h} h ${m} min` : `${h} h`;
-  if (m > 0) return `${m} min`;
+  s -= m * 60;
+  if (m >= 10) return `${m} min`;
+  if (m > 0) return s ? `${m} min ${s} s` : `${m} min`;
   return `${s} s`;
 }
 

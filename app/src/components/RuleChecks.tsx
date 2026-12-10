@@ -6,7 +6,7 @@ import { Status, errorMessages } from "../lib/contracts";
 import type { LeaseData } from "../lib/hooks";
 import { useHandback } from "../lib/hooks";
 import { revertName } from "../lib/tx";
-import { Button, Mark } from "./ui";
+import { Button } from "./ui";
 
 /** An address that is not a party to any lease, used for "a stranger tries…" checks. */
 const STRANGER: Address = "0x000000000000000000000000000000000000dEaD";
@@ -79,41 +79,29 @@ export function RuleChecks({ leaseId, lease }: { leaseId: bigint; lease: LeaseDa
 
   return (
     <section className="panel">
-      <header className="panel-head">
-        <h3>Rule checks</h3>
-        <p className="muted">
-          Try to break this lease. Each check sends a forbidden call to the contract as a dry run (no transaction, no gas) and shows the error it is refused with.
-        </p>
-      </header>
+      <div className="page-head" style={{ marginBottom: 8, alignItems: "center" }}>
+        <h2 style={{ margin: 0 }}>Rule checks</h2>
+        <Button variant="secondary" busy={busy} onClick={runAll}>
+          {results ? "Run again" : "Run"}
+        </Button>
+      </div>
+      <p className="muted small">Sends forbidden calls as dry runs (no gas) and shows the error the contract refuses each with.</p>
 
       {results ? (
         <>
-          <ul className="checks">
+          <ul className="plain small">
             {results.map((r) => (
-              <li key={r.label} className={`check ${r.blocked ? "check-ok" : "check-bad"}`}>
-                <span className="check-mark">
-                  <Mark ok={r.blocked} />
-                </span>
-                <div className="check-body">
-                  <strong>{r.label}</strong>
-                  <span className="muted small">
-                    {r.blocked ? "Blocked: " : ""}
-                    {r.detail}
-                    {r.error ? <code className="check-error">{r.error}</code> : null}
-                  </span>
-                </div>
+              <li key={r.label}>
+                <span className={r.blocked ? "ok" : "bad"}>{r.blocked ? "Blocked" : "Allowed"}</span> · {r.label}
+                {r.error ? <span className="muted"> · {r.error}</span> : null}
               </li>
             ))}
           </ul>
-          <p className={allBlocked ? "small check-summary-ok" : "small check-summary-bad"}>
-            {allBlocked ? `All ${results.length} forbidden actions were refused by the contract.` : "Some calls were not refused. Check the details above."}
+          <p className={allBlocked ? "ok small" : "bad small"}>
+            {allBlocked ? `All ${results.length} forbidden actions were refused.` : "Some calls were not refused."}
           </p>
         </>
       ) : null}
-
-      <Button variant="secondary" busy={busy} onClick={runAll}>
-        {results ? "Run again" : "Run rule checks"}
-      </Button>
     </section>
   );
 }

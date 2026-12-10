@@ -2,16 +2,15 @@
 
 A suggested 8–10 minute structure: about 2 minutes of problem, 5 of live demo and 2 of "how it's built", then questions.
 
-## Before class (10 minutes, do it at home first)
+## Before class
 
-1. `cd contracts && npm run node`: leave it running.
-2. Second terminal: `cd contracts && npm run deploy:local && npm run seed:local`
-3. Third terminal: `cd app && npm run dev`, then open http://localhost:5173
-4. Click **Act as → Landlord** in the presenter bar and check the dashboard loads.
-5. Prepare two image files on the desktop (e.g. `kitchen.jpg`, plus `kitchen-edited.jpg`, a copy with one pixel changed) for the evidence demo.
-6. Zoom the browser to about 125% so the room can read it.
+The demo runs on **Sepolia**, the whole lease lifecycle on one lease, live. The offer the landlord signs in class lasts **3 minutes** (the demo default), so it ends while you show the evidence and the rule checks, and the claim, dispute and ruling follow on the same lease.
 
-If anything breaks mid-demo: stop the node, then repeat steps 1–2 (30 seconds).
+**Once:** `cd contracts && npm run demo:sepolia` funds the three demo accounts and gives the tenant test tUSD. It also prepares a spare ended lease. If anything goes wrong live, open that one from **Leases** and carry on from step 6.
+
+**Just before the talk:** `cd app && npm run dev`, open http://localhost:5173, zoom to about 125%, and check that no account in the presenter bar says **Top up**. Sepolia blocks take about 12 seconds, so each transaction takes a moment: fill the pause with the "Say" column.
+
+Every input is prefilled and the sample photos are built in, so the demo is only clicks. After each step an **Act as …** button shows whose turn it is.
 
 ## 1. The problem (about 2 minutes, no slides needed)
 
@@ -24,19 +23,22 @@ If anything breaks mid-demo: stop the node, then repeat steps 1–2 (30 seconds)
 
 | Step | Act as | Do | Say |
 | --- | --- | --- | --- |
-| 1 | Landlord | **New offer** → property, deposit 1,200 → **Sign offer** | "No gas. The landlord just signs the terms with EIP-712, and this link is the whole offer." |
-| 2 | Tenant | Open the link (**Preview as tenant**) | "The tenant's browser verifies the signature, that the description wasn't edited, and shows the landlord's and arbiter's track records." |
-| 3 | Tenant | **Pay into escrow** | "Approval and deposit in one transaction thanks to EIP-2612 permit. The money is now in the contract, not the landlord's account." |
-| 4 | Tenant | Evidence locker → drop `kitchen.jpg` → **Anchor** | "Only the hash goes on-chain. The photo stays private." |
-| 5 | — | Presenter bar → **+1 year** | "Fast-forward to the end of the lease." |
-| 6 | Landlord | Claim 400, reason "Oven door cracked" | "Watch the bar: the 800 that wasn't claimed goes back to the tenant *immediately*." |
-| 7 | Tenant | Verify a file: drop `kitchen-edited.jpg` → **No match**, then `kitchen.jpg` → **Matches** | "If someone edits a photo afterwards, it's provable." |
-| 8 | Tenant | Accept 100, dispute 300 | "Only the disputed 300 stays locked." |
-| 9 | Arbiter | Rule 200 to the tenant | "The arbiter can only split those 300. They can't take a cent, and their record is public." |
-| 10 | Tenant | **Withdraw**, then **Passport** | "Both sides got a soulbound NFT, generated entirely on-chain: a rental history a tenant can show their next landlord." |
-| 11 | — | Back to the lease → **Rule checks** → **Run rule checks** | "Now let's try to break it. Each line is a forbidden call sent to the real contract: a stranger releasing money, the landlord ruling on their own dispute, the owner withdrawing deposits, a lease that doesn't exist. Every one is refused, with a named error." |
+| 1 | Landlord | **New offer** (already filled in, lease length 3 min) → **Sign offer** | "No gas. The landlord just signs the terms with EIP-712, and this link is the whole offer. The lease is 3 minutes long so we can see it end today." |
+| 2 | Tenant | **Open as tenant** (switches account by itself) | "The tenant's browser verifies the signature, that the description wasn't edited, and shows the landlord's track record." |
+| 3 | Tenant | **Pay into escrow**, then click the transaction's **Etherscan** link in History | "Approval and deposit in one transaction thanks to EIP-2612 permit. The money is now in the contract, not the landlord's account, and anyone can check it." |
+| 4 | Tenant | Evidence → **Sample files: kitchen.jpg** → **Anchor 1 file as move-in** | "The photo stays on my laptop. Only its fingerprint goes on-chain, with a timestamp." |
+| 5 | — | While the lease runs out: **Rule checks** → **Run** | "Let's try to break it. Each line is a forbidden call sent to the deployed contract: a stranger releasing money, the tenant filing a claim, the landlord ruling on their own dispute, the owner withdrawing deposits. Every one is refused, with a named error." |
+| 6 | Landlord | When the lease has ended: **Act as Landlord** → **Claim 400** (reason filled in) | "The lease is over and the landlord has 14 days to claim. Look at Details: the 800 that wasn't claimed goes back to the tenant *immediately*." |
+| 7 | Tenant | **Act as Tenant** → **Sample files:** `kitchen.jpg`, then `kitchen-edited.jpg`. One is **on record**, the other **not on record** | "The edited copy looks identical, but one byte changed, and that's provable." |
+| 8 | Tenant | **Accept 100, dispute rest** | "Only the disputed 300 stays locked." |
+| 9 | Arbiter | **Act as Arbiter** → **Rule: 200 to tenant** | "The arbiter can only split those 300. They can't take a cent, and their record is public." |
+| 10 | Tenant | **Act as Tenant** → **Collect**, then **Passport** | "Both sides got a soulbound NFT, generated entirely on-chain: a rental history a tenant can show their next landlord." |
 
-Optional, if time allows: create a second lease and press **+14 days** twice without the landlord claiming, then **Finalize** → "Silence means a full refund, and anyone can trigger it."
+If step 5 finishes before the lease ends, open **How it works** and walk through the state machine until the countdown under the lease title reaches zero.
+
+**About the demo accounts** (someone may ask): "Act as" switches between three ordinary Sepolia accounts that sign in the browser, so there's no wallet pop-up for each step. Any wallet, MetaMask included, works the same way under **Connect wallet**.
+
+**Deadlines** (silence means a full refund; an unanswered claim is accepted; a missing arbiter means 50/50) take 7 to 14 days in real time, so they're not shown live. They're covered by `npm run scenarios`; show its output if asked.
 
 ## 3. How it's built (about 2 minutes)
 

@@ -1,5 +1,6 @@
 import { useRoute } from "./lib/router";
 import { useHandback } from "./lib/hooks";
+import { explorerUrl } from "./lib/explorer";
 import { ChainNotice, WalletButton } from "./components/WalletButton";
 import { PresenterBar } from "./components/PresenterBar";
 import { Home } from "./pages/Home";
@@ -45,7 +46,7 @@ export function App() {
       <header className="topbar">
         <div className="topbar-inner">
           <a className="wordmark" href="#/">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden>
               <circle cx="8" cy="12" r="5" fill="none" stroke="currentColor" strokeWidth="2" />
               <path d="M13 12h9M18 12v4M21 12v3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
             </svg>
@@ -68,9 +69,42 @@ export function App() {
         <Page route={route} />
       </main>
       <footer className="footer">
-        <span>Handback: trust-minimised rental deposits. Testnet software, unaudited.</span>
+        <div className="footer-inner">
+          <span>Handback · Testnet software, not audited</span>
+          <span>
+            <ContractLinks />
+            <a href="https://github.com/yigitcemakbas/Handback" target="_blank" rel="noreferrer">
+              Source on GitHub
+            </a>
+          </span>
+        </div>
       </footer>
       <PresenterBar />
     </>
+  );
+}
+
+/** On a public network, links to the verified contracts so anyone can read the code that holds the money. */
+function ContractLinks() {
+  const { chainId, deployment } = useHandback();
+  if (!deployment || !explorerUrl(chainId, "address", deployment.escrow)) return null;
+  const items = [
+    ["Escrow", deployment.escrow],
+    ["Rental records", deployment.records],
+    ["Test USD", deployment.token],
+  ] as const;
+  return (
+    <span>
+      Sepolia:{" "}
+      {items.map(([label, address], i) => (
+        <span key={label}>
+          {i ? " · " : ""}
+          <a href={`${explorerUrl(chainId, "address", address)}#code`} target="_blank" rel="noreferrer">
+            {label}
+          </a>
+        </span>
+      ))}
+      {" · "}
+    </span>
   );
 }

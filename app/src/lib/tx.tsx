@@ -107,6 +107,8 @@ export interface ContractCall {
   abi: Abi;
   functionName: string;
   args?: readonly unknown[];
+  /** Explicit gas limit, for calls some gas estimators get wrong (see createLeaseWithPermit). */
+  gas?: bigint;
 }
 
 /**
@@ -115,7 +117,7 @@ export interface ContractCall {
  */
 export function useTx() {
   const config = useConfig();
-  const { address } = useAccount();
+  const { address, connector } = useAccount();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [pending, setPending] = useState<string | null>(null);
@@ -126,8 +128,12 @@ export function useTx() {
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { request } = await simulateContract(config, { ...call, account: address } as any);
-        toast("info", `${label}: confirm in your wallet…`);
-        const hash = await writeContract(config, request);
+        toast("info", connector?.type === "demo" ? `${label}: sending…` : `${label}: confirm in your wallet…`);
+        // Drop the simulated `account`: it's a bare address, which makes viem ask the RPC node to sign
+        // (eth_sendTransaction). Public Sepolia nodes refuse that; the connected wallet (or the demo
+        // account's in-browser key) must sign instead, and it does when no account is passed.
+        const { account: _simulatedAs, ...unsigned } = request;
+        const hash = await writeContract(config, unsigned as typeof request);
         toast("info", `${label}: waiting for the block…`);
         const receipt = await waitForTransactionReceipt(config, { hash });
         if (receipt.status !== "success") throw new Error("The transaction reverted.");
@@ -141,7 +147,7 @@ export function useTx() {
         setPending(null);
       }
     },
-    [config, address, queryClient, toast],
+    [config, address, connector, queryClient, toast],
   );
 
   return { send, pending };

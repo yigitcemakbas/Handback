@@ -98,7 +98,7 @@ contracts/                 Hardhat 3 project
     seed-demo.ts           Local demo history (two finished leases)
 app/                       React 19 + Vite + wagmi 2 + viem
   src/pages/               Home/dashboard, New offer, Review offer, Lease, Passport, How it works
-  src/components/          DepositBar, ActionPanel, EvidencePanel, RuleChecks, StateMachine, Timeline, PresenterBar…
+  src/components/          ActionPanel, EvidencePanel, RuleChecks, StateMachine, Timeline, PresenterBar…
 docs/
   SPECIFICATION.md         Actors, functions, data structures, rules, state machine, test scenarios
   SECURITY.md              Threat model, OWASP Smart Contract Top 10 (2026) mapping
@@ -109,7 +109,7 @@ docs/
 
 | Syllabus topic | Where |
 | --- | --- |
-| Ethereum, smart contracts, MetaMask | Browser-wallet connector; all value flows through `HandbackEscrow` |
+| Ethereum, smart contracts, MetaMask | Any browser-extension wallet (MetaMask, Rabby, Coinbase Wallet, Brave…; detected via EIP-6963); all value flows through `HandbackEscrow` |
 | Hardhat, test networks | Hardhat 3 (EDR), local node, Sepolia config, deploy scripts |
 | EVM, data types, functions, visibility, events | Packed `Lease` struct (8 slots), `uint40` timestamps, custom errors, 11 events |
 | `fallback` / `receive` | Both revert with `EtherNotAccepted()` so nobody loses ETH sent by mistake |
@@ -155,24 +155,75 @@ cd contracts && npm run deploy:local && npm run seed:local
 cd app && npm run dev       # http://localhost:5173
 ```
 
-The app has a **presenter bar** (bottom of the screen, local chain only):
-- **Act as** switches instantly between the demo landlord, tenant and arbiter (Hardhat's public test accounts, signed by the local node).
-- **Time travel** (+1 day / +7 days / +14 days / +1 year) fast-forwards the chain clock, so 14-day deadlines can be shown live.
+The app has a **presenter bar** at the bottom of the screen:
+- **Act as** switches instantly between the demo landlord, tenant and arbiter. Locally these are Hardhat's public test accounts; on Sepolia, see [Demo accounts](#demo-accounts) below.
+- **Time travel** (+7 days / +14 days / +1 year, local chain only) fast-forwards the chain clock, so 14-day deadlines can be shown in seconds.
 
 MetaMask works too: add network `http://127.0.0.1:8545`, chain id `31337`, and import a Hardhat test account.
 
 > Restarting `npm run node` wipes the chain. Run step 3 again afterwards.
+>
+> After `npm run demo:sepolia`, `app/.env.local` points the app at Sepolia. Run `VITE_NETWORK=local npm run dev` to use the local chain instead.
 
 ## Deploying to Sepolia
 
+Everything needed is free. Nothing here costs real money.
+
+### What you need
+
+| What | Why | Where |
+| --- | --- | --- |
+| **One deployer account** | Deploys the contracts and pays gas for the three demo accounts | Any wallet you can export a private key from, e.g. one [MetaMask](https://metamask.io) account. Use a fresh testnet-only account |
+| **Sepolia ETH** on that account (about 0.1) | Gas. A deployment uses about 6.8M gas (0.05 ETH covers it even when Sepolia is busy); funding the demo accounts takes 0.06 | [Google Cloud Sepolia faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia) (Google account) or the [proof-of-work faucet](https://sepolia-faucet.pk910.de) (no account) |
+| **Etherscan API key** | Publishing the verified source code, so anyone can read the contract that holds the money | [etherscan.io/myapikey](https://etherscan.io/myapikey) (free account) |
+| *(optional)* your own RPC URL | Not needed: Hardhat and the app use Tenderly's free public Sepolia gateway | Set `SEPOLIA_RPC_URL` (Hardhat) or `VITE_SEPOLIA_RPC_URL` (app) to override |
+
+Test USD (tUSD) needs no faucet: if the tenant is short when paying a deposit, the offer page shows a **Get free test tUSD** link that mints the difference (up to 10,000 per request). Locally, `npm run seed:local` already gives each demo account 10,000.
+
+### Deploy and verify
+
+Secrets go into Hardhat's **encrypted keystore**, never into a file in the repo. You choose its password the first time and type it whenever a command needs a key.
+
 ```bash
 cd contracts
-npx hardhat keystore set SEPOLIA_RPC_URL
-npx hardhat keystore set SEPOLIA_PRIVATE_KEY      # a throwaway deployer key with Sepolia ETH
-npm run deploy:sepolia                            # writes app/src/generated/deployments.json
+npx hardhat keystore set SEPOLIA_PRIVATE_KEY   # the deployer key, e.g. MetaMask → ⋮ → Account details → Show private key
+npx hardhat keystore set ETHERSCAN_API_KEY
+npm run deploy:sepolia                         # checks the balance first, then writes app/src/generated/deployments.json
+npm run verify:sepolia                         # publishes the source on Etherscan and Sourcify
 ```
 
-To use real Sepolia USDC instead of the test token, set `STABLECOIN_ADDRESS` before deploying. Then build the app with `VITE_ENABLE_DEMO_ACCOUNTS=false` and host `app/dist` on any static host (GitHub Pages, Vercel, IPFS). It needs no backend.
+Commit `app/src/generated/deployments.json` and push to `main`. The [Pages workflow](.github/workflows/pages.yml) then builds the app for Sepolia and publishes it on GitHub Pages. Do this once first: **Settings → Pages → Source: GitHub Actions**. The site footer links to the verified contracts on Etherscan.
+
+To use real Sepolia USDC instead of the test token, set `STABLECOIN_ADDRESS` before deploying.
+
+### Demo accounts
+
+A lease needs three different addresses (landlord, tenant, arbiter), but you don't need three wallets. The app's **Act as** buttons switch between three demo accounts that sign in the browser. They are ordinary Sepolia accounts: the same contract, the same transactions, all visible on Etherscan. The only difference from MetaMask is that there's no confirmation pop-up.
+
+One command gets them ready:
+
+```bash
+cd contracts
+npm run demo:sepolia
+```
+
+It:
+
+1. Creates the three demo keys the first time and saves them in `app/.env.local`, which is git-ignored. It also sets `VITE_NETWORK=sepolia`, so `npm run dev` in `app/` now runs on Sepolia with these accounts, in any browser.
+2. Tops each account up to 0.01 Sepolia ETH from the deployer (`DEMO_ETH` changes the amount).
+3. Gives the tenant 10,000 test tUSD.
+4. Prepares a spare lease: an offer for "Flat 3B, 12 Elm Street", paid by the tenant, with `kitchen.jpg` anchored as move-in evidence. The lease ends 10 minutes later (`LEASE_MINUTES`), and the landlord's 14-day claim window opens then. Skip this with `LEASE=none`.
+
+It's safe to re-run: it only tops up what's missing, and each run prepares a fresh spare lease.
+
+In the app, every demo input is filled in: the offer form, the claim (400, "Oven door cracked"), the tenant's answer (accept 100) and the ruling (200 to the tenant). The evidence panel has the two sample photos one click away (`app/public/demo`; the edited copy differs by one byte). After each step, **Act as …** buttons show whose move is next. If an account runs low on gas, its balance in the presenter bar turns into **Top up**, which sends 0.003 ETH from the richest demo account in the app.
+
+The keys hold testnet money only; never reuse them. The public GitHub Pages build has no `.env.local`, so there each visitor's browser generates its own demo keys (unfunded). To use a real wallet instead, pick it under **Connect wallet**; set `VITE_ENABLE_DEMO_ACCOUNTS=false` to hide the demo accounts entirely.
+
+### Using it on Sepolia
+
+- With the demo accounts, a new offer lasts **3 minutes** by default (the **3 min** / **15 min** presets count from signing), so a whole lease, from offer to ruling, fits in a live demo. `npm run demo:sepolia` also prepares a lease that has already ended, as a spare.
+- Claims, answers, settlements and rulings happen immediately. The deadline fallbacks (14, 7 and 14 days) run in real time on a public chain; the scenario tests (`npm run scenarios`) cover them, and the local chain's time-travel bar shows them in seconds.
 
 ---
 

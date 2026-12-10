@@ -7,13 +7,11 @@ export function FileDrop({
   multiple = true,
   accept,
   children,
-  compact,
 }: {
   onFiles: (files: HashedFile[]) => void;
   multiple?: boolean;
   accept?: string;
   children: ReactNode;
-  compact?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -32,7 +30,7 @@ export function FileDrop({
 
   return (
     <div
-      className={`drop${over ? " drop-over" : ""}${compact ? " drop-compact" : ""}`}
+      className={`drop${over ? " over" : ""}`}
       onDragOver={(e) => {
         e.preventDefault();
         setOver(true);
