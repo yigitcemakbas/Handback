@@ -4,7 +4,7 @@ import { useReadContract } from "wagmi";
 import { escrowAbi, Status } from "../lib/contracts";
 import { demoRoleOf, useDemo } from "../lib/demoConnector";
 import { formatAmount, sameAddress } from "../lib/format";
-import { useHandback, useWithdrawable, type LeaseData } from "../lib/hooks";
+import { useBlockTime, useHandback, useWithdrawable, type LeaseData } from "../lib/hooks";
 import type { Stage } from "../lib/stage";
 import { useTx } from "../lib/tx";
 import { Button } from "./ui";
@@ -64,6 +64,12 @@ export function ActionPanel({ leaseId, lease, stage, now, decimals, symbol }: Pr
   const escrow = deployment!.escrow;
   const call = (label: string, functionName: string, args: readonly unknown[]) => send(label, { address: escrow, abi: escrowAbi, functionName, args });
   const fmt = (v: bigint) => `${formatAmount(v, decimals)} ${symbol}`;
+  // The countdown ticks on this computer's clock; a claim only goes through once a block stamped at or
+  // after the end time exists, so wait for that block instead of sending a claim the contract refuses.
+  const endsAt = BigInt(lease.endsAt);
+  const justEnded = lease.status === Status.Active && now >= endsAt && now < endsAt + 120n;
+  const blockTime = useBlockTime(justEnded);
+  const endOnChain = blockTime !== undefined && blockTime >= endsAt;
 
   // With demo accounts the inputs come prefilled with the presentation's numbers (still editable).
   const demo = useDemo();
@@ -134,8 +140,8 @@ export function ActionPanel({ leaseId, lease, stage, now, decimals, symbol }: Pr
           <p />
           <textarea rows={2} maxLength={500} placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
           <p />
-          <Button disabled={!claimOk} busy={pending === "File claim"} onClick={() => call("File claim", "fileClaim", [leaseId, claim, reason.trim()])}>
-            Claim {fmt(claim)}
+          <Button disabled={!claimOk || !endOnChain} busy={pending === "File claim"} onClick={() => call("File claim", "fileClaim", [leaseId, claim, reason.trim()])}>
+            {endOnChain ? `Claim ${fmt(claim)}` : "Confirming the lease end on-chain…"}
           </Button>
         </div>,
       );

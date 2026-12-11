@@ -36,6 +36,16 @@ export function useChainNow(): bigint {
   return BigInt(Math.floor(wall + offset));
 }
 
+/**
+ * The timestamp of the latest mined block, re-read every 2 seconds while `fast` is set. Use it to gate
+ * actions on a deadline: the contract judges time by the block a transaction lands in, which can trail
+ * the ticking countdown by up to one block (12 s on Sepolia).
+ */
+export function useBlockTime(fast: boolean): bigint | undefined {
+  const { data } = useBlock({ query: { refetchInterval: fast ? 2_000 : 12_000 } });
+  return data?.timestamp;
+}
+
 export function useToken() {
   const { deployment, address } = useHandback();
   const token = deployment?.token;

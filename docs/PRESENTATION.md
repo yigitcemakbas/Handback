@@ -10,6 +10,8 @@ The demo runs on **Sepolia**, the whole lease lifecycle on one lease, live. The 
 
 **Just before the talk:** `cd app && npm run dev`, open http://localhost:5173, zoom to about 125%, and check that no account in the presenter bar says **Top up**. Sepolia blocks take about 12 seconds, so each transaction takes 12 to 20 seconds. A box in the corner counts the seconds and links to Etherscan; fill the pause with the "Say" column.
 
+**If the live demo can't run** (no wifi, Sepolia down): [docs/screenshots](screenshots/README.md) has the same flow, step by step, from a real lease on Sepolia.
+
 Every input is prefilled and the sample photos are built in, so the demo is only clicks. After each step an **Act as …** button shows whose turn it is.
 
 **Where the deposit is**, the panel at the top of the lease page, is the payoff: Tenant ← Escrow contract → Landlord. Every time money moves, the numbers count up with a green or orange "+" flash, the arrows light up and the bar under them shifts. It scrolls itself into view, so you never have to scroll back up.
@@ -30,7 +32,7 @@ Every input is prefilled and the sample photos are built in, so the demo is only
 | 3 | Tenant | **Pay into escrow**, then click the transaction's **Etherscan** link in History | "Approval and deposit in one transaction thanks to EIP-2612 permit. Look at the top panel: 1,200 is in the escrow contract, not the landlord's account, and anyone can check it." |
 | 4 | Tenant | Evidence → **Sample files: kitchen.jpg** → **Anchor 1 file as move-in** | "The photo stays on my laptop. Only its fingerprint goes on-chain, with a timestamp." |
 | 5 | — | While the lease runs out: **Rule checks** → **Run** | "Let's try to break it. Each line is a forbidden call sent to the deployed contract: a stranger releasing money, the tenant filing a claim, the landlord ruling on their own dispute, the owner withdrawing deposits. Every one is refused, with a named error." |
-| 6 | Landlord | When the lease has ended: **Act as Landlord** → **Claim 400** (reason filled in) | "The lease is over and the landlord has 14 days to claim. Look at the top: the 800 that wasn't claimed jumps to the tenant *immediately*. Only the 400 claimed is still held." |
+| 6 | Landlord | When the lease has ended: **Act as Landlord** → **Claim 400** (reason filled in). For up to ~12 s after 0:00 the button reads *Confirming the lease end on-chain…*: the contract goes by block time, so wait for the next block | "The lease is over and the landlord has 14 days to claim. Look at the top: the 800 that wasn't claimed jumps to the tenant *immediately*. Only the 400 claimed is still held." |
 | 7 | Tenant | **Act as Tenant** → **Sample files:** `kitchen.jpg`, then `kitchen-edited.jpg`. One is **on record**, the other **not on record** | "The edited copy looks identical, but one byte changed, and that's provable." |
 | 8 | Tenant | **Accept 100, dispute rest** | "Only the disputed 300 stays locked." |
 | 9 | Arbiter | **Act as Arbiter** → **Rule: 200 to tenant** | "The arbiter can only split those 300. They can't take a cent, and their record is public." |
