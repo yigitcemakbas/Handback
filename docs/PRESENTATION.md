@@ -4,7 +4,7 @@ A suggested 8–10 minute structure: about 2 minutes of problem, 5 of live demo 
 
 ## Before class
 
-The demo runs on **Sepolia**, the whole lease lifecycle on one lease, live. The offer the landlord signs in class lasts **2 minutes** (the demo default), so it ends while you show the evidence and the rule checks, and the claim, dispute and ruling follow on the same lease. A big countdown on the lease page shows it running out, second by second.
+The demo runs on **Sepolia**, the whole lease lifecycle on one lease, live. The offer the landlord signs in class lasts **1 minute** (the demo default), so it ends while you show the evidence and the rule checks, and the claim, dispute and ruling follow on the same lease. A big countdown on the lease page shows it running out, second by second.
 
 **Once:** `cd contracts && npm run demo:sepolia` funds the three demo accounts and gives the tenant test tUSD. It also prepares a spare ended lease. If anything goes wrong live, open that one from **Leases** and carry on from step 6.
 
@@ -25,7 +25,7 @@ Every input is prefilled and the sample photos are built in, so the demo is only
 
 | Step | Act as | Do | Say |
 | --- | --- | --- | --- |
-| 1 | Landlord | **New offer** (already filled in, lease length 2 min) → **Sign offer** | "No gas. The landlord just signs the terms with EIP-712, and this link is the whole offer. The lease is 2 minutes long so we can see it end today." The tenant must pay before those 2 minutes run out, so move on quickly. |
+| 1 | Landlord | **New offer** (already filled in, lease length 1 min) → **Sign offer** | "No gas. The landlord just signs the terms with EIP-712, and this link is the whole offer. The lease is 1 minute long so we can see it end today." Then go straight to steps 2–4 and talk while the blocks confirm: the tenant must pay within that minute, and the photo should be anchored before it ends so it counts as move-in evidence. |
 | 2 | Tenant | **Open as tenant** (switches account by itself) | "The tenant's browser verifies the signature, that the description wasn't edited, and shows the landlord's track record." |
 | 3 | Tenant | **Pay into escrow**, then click the transaction's **Etherscan** link in History | "Approval and deposit in one transaction thanks to EIP-2612 permit. Look at the top panel: 1,200 is in the escrow contract, not the landlord's account, and anyone can check it." |
 | 4 | Tenant | Evidence → **Sample files: kitchen.jpg** → **Anchor 1 file as move-in** | "The photo stays on my laptop. Only its fingerprint goes on-chain, with a timestamp." |

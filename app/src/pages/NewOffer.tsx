@@ -21,9 +21,9 @@ function toLocalInput(seconds: bigint) {
 }
 
 /** Quick lease lengths. The short ones let a testnet demo reach move-out in real time. */
-const DEMO_LENGTH = 2n * 60n;
+const DEMO_LENGTH = 60n;
 const END_PRESETS: { label: string; seconds: bigint }[] = [
-  { label: "2 min", seconds: DEMO_LENGTH },
+  { label: "1 min", seconds: DEMO_LENGTH },
   { label: "15 min", seconds: 15n * 60n },
   { label: "6 months", seconds: 182n * DAY },
   { label: "1 year", seconds: 365n * DAY },
@@ -47,7 +47,7 @@ export function NewOffer() {
     setProperty((p) => p || "Flat 3B, 12 Elm Street");
     setTenant((t) => t || DEMO_ACCOUNTS[1].address);
     setArbiter((a) => a || DEMO_ACCOUNTS[2].address);
-    // A 2-minute lease: it ends while the presenter shows the evidence and rule checks, so the
+    // A 1-minute lease: it ends while the presenter shows the evidence and rule checks, so the
     // claim, dispute and ruling can follow on the same lease, live on a public chain.
     setLength(DEMO_LENGTH);
   }, [demo.active]);
@@ -203,7 +203,7 @@ export function NewOffer() {
             </Button>
           </div>
           {left < DAY ? (
-            <p className={`small ${left < 60n ? "bad" : "muted"}`} style={{ margin: "12px 0 0" }}>
+            <p className={`small ${left < 20n ? "bad" : "muted"}`} style={{ margin: "12px 0 0" }}>
               {left > 0n
                 ? `The tenant must pay within ${Number(left / 60n)}:${String(Number(left % 60n)).padStart(2, "0")}, before the lease's end time.`
                 : "This lease's end time has passed, so it can no longer be paid. Sign a new offer."}
@@ -257,7 +257,7 @@ export function NewOffer() {
               {p.label}
             </button>
           ))}
-          {length !== null && length < DAY ? <span className="muted">Ends {length / 60n} minutes after you sign.</span> : null}
+          {length !== null && length < DAY ? <span className="muted">Ends {formatDuration(0n, length)} after you sign.</span> : null}
         </p>
 
         {tried && problems.length ? <p className="error small">{problems[0]}</p> : null}
