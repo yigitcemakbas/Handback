@@ -5,6 +5,8 @@ import { describeStage } from "../lib/stage";
 import { revertName } from "../lib/tx";
 import { ActionPanel } from "../components/ActionPanel";
 import { EvidencePanel } from "../components/EvidencePanel";
+import { LeaseClock } from "../components/LeaseClock";
+import { MoneyFlow } from "../components/MoneyFlow";
 import { RuleChecks } from "../components/RuleChecks";
 import { Timeline } from "../components/Timeline";
 import { AddressTag, Deadline, Empty, PageHead } from "../components/ui";
@@ -25,7 +27,6 @@ export function LeasePage({ id }: { id: string }) {
   const stage = describeStage(lease, now);
   const claim = events.find((e) => e.kind === "claim");
   const amt = (v: bigint) => `${formatAmount(v, token.decimals)} ${token.symbol}`;
-  const held = lease.deposit - lease.paidToTenant - lease.paidToLandlord;
 
   return (
     <>
@@ -38,8 +39,11 @@ export function LeasePage({ id }: { id: string }) {
         sub={stage.deadline && stage.deadlineLabel ? <Deadline at={stage.deadline} now={now} label={stage.deadlineLabel} /> : "No open deadlines."}
       />
 
+      <MoneyFlow lease={lease} now={now} decimals={token.decimals} symbol={token.symbol} />
+
       <div className="grid">
       <div>
+        <LeaseClock lease={lease} now={now} />
         <ActionPanel leaseId={leaseId} lease={lease} stage={stage} now={now} decimals={token.decimals} symbol={token.symbol} />
         <EvidencePanel leaseId={leaseId} lease={lease} events={events} now={now} />
         <RuleChecks leaseId={leaseId} lease={lease} />
@@ -50,12 +54,6 @@ export function LeasePage({ id }: { id: string }) {
         <dl>
           <dt>Deposit</dt>
           <dd>{amt(lease.deposit)}</dd>
-          <dt>In escrow</dt>
-          <dd>{amt(held)}</dd>
-          <dt>Paid to tenant</dt>
-          <dd>{amt(lease.paidToTenant)}</dd>
-          <dt>Paid to landlord</dt>
-          <dd>{amt(lease.paidToLandlord)}</dd>
           {claim && claim.kind === "claim" && lease.status !== Status.Active ? (
             <>
               <dt>Claim reason</dt>

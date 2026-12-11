@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount, useBlock, useChainId, usePublicClient, useReadContract, useReadContracts } from "wagmi";
 import type { Address, Hex } from "viem";
@@ -15,8 +16,24 @@ export function useHandback() {
 
 /** "Now" according to the chain (latest block), which is what the contract's deadlines use. */
 export function useChainNow(): bigint {
-  const { data } = useBlock({ watch: true, query: { refetchInterval: 4_000 } });
-  return data?.timestamp ?? BigInt(Math.floor(Date.now() / 1000));
+  // The latest block is read every few seconds; between reads the clock ticks locally, once a second,
+  // so countdowns move smoothly without polling the RPC. offset = chain time − wall-clock time. A block's
+  // timestamp is never ahead of real time, so the largest offset seen is the most accurate one (and
+  // time travel on the local chain only ever increases it).
+  const chainId = useChainId();
+  const { data } = useBlock({ query: { refetchInterval: 6_000 } });
+  const best = useRef<{ chainId: number; offset: number } | null>(null);
+  if (data) {
+    const offset = Number(data.timestamp) - Date.now() / 1000;
+    if (!best.current || best.current.chainId !== chainId || offset > best.current.offset) best.current = { chainId, offset };
+  }
+  const [wall, setWall] = useState(() => Date.now() / 1000);
+  useEffect(() => {
+    const id = setInterval(() => setWall(Date.now() / 1000), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const offset = best.current?.chainId === chainId ? best.current.offset : 0;
+  return BigInt(Math.floor(wall + offset));
 }
 
 export function useToken() {

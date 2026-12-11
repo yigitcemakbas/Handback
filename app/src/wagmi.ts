@@ -26,7 +26,12 @@ export const config = createConfig({
   connectors: [injected(), ...(demoEnabled ? DEMO_ACCOUNTS.map(demoConnector) : [])],
   transports: {
     [hardhat.id]: http(DEMO_RPC),
-    [sepolia.id]: fallback(SEPOLIA_RPCS.map((url) => http(url, { retryCount: 4, retryDelay: 400 }))),
+    // One quick retry per endpoint, then the next endpoint: a rate-limited (429) gateway must not stall
+    // a click for seconds of backoff while another endpoint is free.
+    [sepolia.id]: fallback(
+      SEPOLIA_RPCS.map((url) => http(url, { retryCount: 1, retryDelay: 250 })),
+      { retryCount: 3 },
+    ),
   },
   pollingInterval: 2_000,
 });

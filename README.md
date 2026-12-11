@@ -222,7 +222,7 @@ The keys hold testnet money only; never reuse them. The public GitHub Pages buil
 
 ### Using it on Sepolia
 
-- With the demo accounts, a new offer lasts **3 minutes** by default (the **3 min** / **15 min** presets count from signing), so a whole lease, from offer to ruling, fits in a live demo. `npm run demo:sepolia` also prepares a lease that has already ended, as a spare.
+- With the demo accounts, a new offer lasts **2 minutes** by default (the **2 min** / **15 min** presets count from signing), so a whole lease, from offer to ruling, fits in a live demo. `npm run demo:sepolia` also prepares a lease that has already ended, as a spare.
 - Claims, answers, settlements and rulings happen immediately. The deadline fallbacks (14, 7 and 14 days) run in real time on a public chain; the scenario tests (`npm run scenarios`) cover them, and the local chain's time-travel bar shows them in seconds.
 
 ---

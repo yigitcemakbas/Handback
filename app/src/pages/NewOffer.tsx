@@ -4,7 +4,7 @@ import { signTypedData } from "wagmi/actions";
 import { parseUnits, type Hex } from "viem";
 import { escrowAbi, escrowDomain, LEASE_OFFER_TYPES } from "../lib/contracts";
 import { DEMO_ACCOUNTS, useDemo } from "../lib/demoConnector";
-import { asAddress, formatDate, sameAddress } from "../lib/format";
+import { asAddress, formatDate, formatDuration, sameAddress } from "../lib/format";
 import { useChainNow, useHandback, useToken } from "../lib/hooks";
 import { computeAgreementHash, offerLink, randomNonce, type OfferPackage } from "../lib/offer";
 import { explainError, useToast, useTx } from "../lib/tx";
@@ -21,9 +21,9 @@ function toLocalInput(seconds: bigint) {
 }
 
 /** Quick lease lengths. The short ones let a testnet demo reach move-out in real time. */
-const DEMO_LENGTH = 3n * 60n;
+const DEMO_LENGTH = 2n * 60n;
 const END_PRESETS: { label: string; seconds: bigint }[] = [
-  { label: "3 min", seconds: DEMO_LENGTH },
+  { label: "2 min", seconds: DEMO_LENGTH },
   { label: "15 min", seconds: 15n * 60n },
   { label: "6 months", seconds: 182n * DAY },
   { label: "1 year", seconds: 365n * DAY },
@@ -47,7 +47,7 @@ export function NewOffer() {
     setProperty((p) => p || "Flat 3B, 12 Elm Street");
     setTenant((t) => t || DEMO_ACCOUNTS[1].address);
     setArbiter((a) => a || DEMO_ACCOUNTS[2].address);
-    // A 3-minute lease: it ends while the presenter shows the evidence and rule checks, so the
+    // A 2-minute lease: it ends while the presenter shows the evidence and rule checks, so the
     // claim, dispute and ruling can follow on the same lease, live on a public chain.
     setLength(DEMO_LENGTH);
   }, [demo.active]);
@@ -132,12 +132,41 @@ export function NewOffer() {
     }
   };
 
+  const durationText = (seconds: bigint) =>
+    seconds < 3600n ? `${formatDuration(0n, seconds)}` : seconds < 2n * DAY ? `${seconds / 3600n} hours` : seconds < 60n * DAY ? `${seconds / DAY} days` : `${seconds / (30n * DAY)} months`;
+  const amountText = `${Number(deposit || 0).toLocaleString("en-US")} ${token.symbol}`;
+  const nextSteps = (endsAtSec: bigint, signed: boolean) => (
+    <aside className="panel">
+      <h2>What happens next</h2>
+      <ol className="next-steps">
+        <li className={signed ? "done" : undefined}>
+          <strong>You sign the offer.</strong> Free, no transaction: it produces a link for the tenant.
+        </li>
+        <li>
+          <strong>The tenant pays {amountText}</strong> into the escrow contract. It never reaches your account.
+        </li>
+        <li>
+          <strong>The lease runs until {formatDate(endsAtSec, true)}</strong>
+          {endsAtSec > now ? ` (${durationText(endsAtSec - now)} from now)` : ""}. The deposit stays locked; neither side can touch it.
+        </li>
+        <li>
+          <strong>You have 14 days to claim damages.</strong> Whatever you don't claim goes straight back to the tenant, and silence
+          means a full refund.
+        </li>
+        <li>
+          <strong>Disagreements go to the arbiter,</strong> who can only split the disputed part, never keep any of it.
+        </li>
+      </ol>
+    </aside>
+  );
+
   if (result) {
     const link = offerLink(result);
+    const left = result.offer.endsAt > now ? result.offer.endsAt - now : 0n;
     return (
       <>
         <PageHead title="Offer signed" sub="No transaction was sent and signing cost nothing. The lease starts when the tenant pays the deposit." />
-        <div className="narrow">
+        <div className="grid">
         <section className="panel">
           <Field label="Send this link to the tenant" hint={`Valid until ${formatDate(result.offer.offerExpiry, true)}.`}>
             <textarea readOnly rows={4} value={link} onFocus={(e) => e.target.select()} />
@@ -173,7 +202,15 @@ export function NewOffer() {
               Revoke
             </Button>
           </div>
+          {left < DAY ? (
+            <p className={`small ${left < 60n ? "bad" : "muted"}`} style={{ margin: "12px 0 0" }}>
+              {left > 0n
+                ? `The tenant must pay within ${Number(left / 60n)}:${String(Number(left % 60n)).padStart(2, "0")}, before the lease's end time.`
+                : "This lease's end time has passed, so it can no longer be paid. Sign a new offer."}
+            </p>
+          ) : null}
         </section>
+        {nextSteps(result.offer.endsAt, true)}
         </div>
       </>
     );
@@ -182,7 +219,7 @@ export function NewOffer() {
   return (
     <>
       <PageHead title="New lease offer" sub="You sign the terms off-chain for free. The tenant pays the deposit into escrow, never to you." />
-      <div className="narrow">
+      <div className="grid">
       <section className="panel">
         <Field label="Property">
           <input placeholder="Flat 3B, 12 Elm Street" value={property} onChange={(e) => setProperty(e.target.value)} />
@@ -227,10 +264,8 @@ export function NewOffer() {
         <Button onClick={sign} busy={signing}>
           Sign offer
         </Button>
-        <p className="muted small" style={{ margin: "10px 0 0" }}>
-          After the lease ends you have 14 days to claim damages. No claim means a full refund.
-        </p>
       </section>
+      {nextSteps(endsAt, false)}
       </div>
     </>
   );
