@@ -2,6 +2,8 @@
 
 **Handback keeps a tenant's rental deposit in a smart contract that follows fixed rules.**
 
+The app is live at [handback-chi.vercel.app](https://handback-chi.vercel.app) and runs on the Sepolia test network.
+
 When you rent a home, you pay the landlord a security deposit, and the landlord keeps that money until you move out. At that point the landlord also decides how much of it you get back. Unfair deductions and deposits that are never returned cause a large share of landlord–tenant disputes. Some countries require landlords to place deposits with government-approved protection schemes for this reason, and the UK has done so since 2007. Most countries have no such protection.
 
 Handback is a deposit protection protocol on Ethereum that does not depend on a trusted custodian. It works as follows:
@@ -196,7 +198,7 @@ npm run deploy:sepolia                         # This checks the balance and wri
 npm run verify:sepolia                         # This publishes the source code on Etherscan and Sourcify.
 ```
 
-Commit `app/src/generated/deployments.json` and push it to `main`. The [Pages workflow](.github/workflows/pages.yml) then builds the app for Sepolia and publishes it on GitHub Pages. Before the first deployment, open the repository's **Settings → Pages** and set the source to **GitHub Actions**. The footer of the site links to the verified contracts on Etherscan.
+Commit `app/src/generated/deployments.json` and push it to `main`. Vercel then rebuilds the app from the `app` folder and publishes it at [handback-chi.vercel.app](https://handback-chi.vercel.app). Production builds read Sepolia first because `app/.env.production` sets `VITE_NETWORK=sepolia`, so the Vercel project needs no environment variables. The footer of the site links to the verified contracts on Etherscan.
 
 If you want to use real Sepolia USDC in place of the test token, set `STABLECOIN_ADDRESS` before you deploy.
 
@@ -222,7 +224,7 @@ You can run the command again safely. It only tops up what is missing, and each 
 
 The app fills in every input of the demo for you. The offer form is complete, the claim is 400 tUSD for "Oven door cracked", the tenant accepts 100 tUSD, and the arbiter awards 200 tUSD to the tenant. The evidence panel offers two sample photos, which are stored in `app/public/demo`, and the edited copy differs from the original by a single byte. After each step, an **Act as** button shows whose turn it is. If an account runs low on gas, its balance in the presenter bar becomes a **Top up** button, which sends 0.003 ETH from the demo account with the most ETH.
 
-The demo keys hold testnet money only, and you should never reuse them. The public GitHub Pages build has no `.env.local` file, so each visitor's browser generates its own demo keys, and those keys start without any funds. To use a real wallet, choose it under **Connect wallet**. To hide the demo accounts completely, set `VITE_ENABLE_DEMO_ACCOUNTS=false`.
+The demo keys hold testnet money only, and you should never reuse them. The public Vercel build has no `.env.local` file, so each visitor's browser generates its own demo keys, and those keys start without any funds. To use a real wallet, choose it under **Connect wallet**. To hide the demo accounts completely, set `VITE_ENABLE_DEMO_ACCOUNTS=false`.
 
 ### Using it on Sepolia
 
